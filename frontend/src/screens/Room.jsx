@@ -1,0 +1,226 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronLeft, Eye, Send } from 'lucide-react';
+import { api, getSocket, mediaUrl } from '../api.js';
+import { money, clock, useNow } from '../ui.jsx';
+
+const seenIntro = new Set(); // entry animation plays once per auction per session
+
+// Shows the seller's product video (looped), else the photo, else the emoji.
+// For real live streaming, swap this component for a LiveKit/Agora player; nothing else needs to change.
+function VideoStage({ auction, live }) {
+  const video = mediaUrl(auction.videoUrl);
+  const img = mediaUrl(auction.imageUrl);
+  return (
+    <div className="stage">
+      {video ? <video className="stage-media" src={video} poster={img || undefined} autoPlay muted loop playsInline />
+        : img ? <img className="stage-media" src={img} alt="" />
+        : <div className="big">{auction.emoji}</div>}
+      <span className={'badge' + (live ? '' : ' off')}>{live && <i className="dot" />}{live ? 'LIVE' : 'ENDED'}</span>
+      <div className="sub">{auction.subtitle || `@${auction.sellerName}`}{video || img ? '' : ' \u00b7 simulated stream'}</div>
+    </div>
+  );
+}
+
+export default function Room({ id, user, onBack, onPay, toast }) {
+  const [a, setA] = useState(null);
+  const [bids, setBids] = useState([]);
+  const [chat, setChat] = useState([]);
+  const [offset, setOffset] = useState(0);
+  const [viewers, setViewers] = useState(0);
+  const [mult, setMult] = useState(1);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [intro, setIntro] = useState(() => !seenIntro.has(id));
+  const [pulse, setPulse] = useState(0);
+  const [shake, setShake] = useState(0);
+  const prevTop = useRef(null);
+  const chatEnd = useRef(null);
+  const now = useNow(250);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api.get(`/api/auctions/${id}`);
+      setA(r.auction); setBids(r.bids); setChat(r.chat);
+      setOffset(r.serverNow - Date.now());
+      setViewers(r.auction.viewers);
+      prevTop.current = r.auction.topBidderId;
+    } catch (e) {
+      toast(e.message);
+    }
+  }, [id, toast]);
+
+  useEffect(() => {
+    load();
+    const s = getSocket();
+    if (!s) return;
+    const join = () => { s.emit('join_auction', id); };
+    join();
+    const onConnect = () => { join(); load(); }; // after a dropped connection, re-join and resync
+    const onBid = ({ auction, bid, serverNow }) => {
+      if (auction.id !== id) return;
+      setOffset(serverNow - Date.now());
+      if (prevTop.current === user.id && auction.topBidderId !== user.id) setShake((n) => n + 1);
+      prevTop.current = auction.topBidderId;
+      setA(auction);
+      setBids((b) => [bid, ...b].slice(0, 20));
+      setPulse((n) => n + 1);
+    };
+    const onEnd = ({ auction, serverNow }) => {
+      if (auction.id !== id) return;
+      setOffset(serverNow - Date.now());
+      setA(auction);
+    };
+    const onChat = ({ auctionId, msg }) => { if (auctionId === id) setChat((c) => [...c, msg].slice(-80)); };
+    const onViewers = ({ auctionId, count }) => { if (auctionId === id) setViewers(count); };
+    s.on('connect', onConnect);
+    s.on('bid_placed', onBid);
+    s.on('auction_ended', onEnd);
+    s.on('chat', onChat);
+    s.on('viewer_count', onViewers);
+    return () => {
+      s.emit('leave_auction', id);
+      s.off('connect', onConnect); s.off('bid_placed', onBid); s.off('auction_ended', onEnd);
+      s.off('chat', onChat); s.off('viewer_count', onViewers);
+    };
+  }, [id, load, user.id]);
+
+  useEffect(() => { chatEnd.current?.scrollIntoView({ block: 'end' }); }, [chat]);
+  useEffect(() => {
+    if (!intro) return;
+    const t = setTimeout(() => { seenIntro.add(id); setIntro(false); }, 1100);
+    return () => clearTimeout(t);
+  }, [intro, id]);
+
+  if (!a) return <div className="room"><div className="empty">Loading...</div></div>;
+
+  // The countdown is computed from the SERVER's end time, corrected by the measured clock offset.
+  const left = a.endsAt - (now + offset);
+  const ended = a.status === 'ended';
+  const closing = !ended && left <= 0;
+  const live = !ended && !closing;
+  const isHost = a.sellerId === user.id;
+  const iWin = a.topBidderId === user.id;
+  const amount = a.currentBid + mult * a.minIncrement;
+  const canBuyNow = a.buyNowPrice && live && !isHost;
+
+  async function bid() {
+    setBusy(true);
+    try {
+      const r = await api.post(`/api/auctions/${id}/bid`, { amount });
+      setA(r.auction);
+      setOffset(r.serverNow - Date.now());
+      prevTop.current = r.auction.topBidderId;
+      if (r.extended) toast('Time extended +10s (anti-snipe)');
+    } catch (e) {
+      toast(e.message);
+      load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function buyNow() {
+    if (!window.confirm(`Buy now for ${money(a.buyNowPrice)}? (checkout is simulated)`)) return;
+    setBusy(true);
+    try {
+      const r = await api.post(`/api/auctions/${id}/buy-now`);
+      setA(r.auction);
+      toast('Order placed. Pay for it in Orders.');
+    } catch (e) {
+      toast(e.message);
+      load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function send(e) {
+    e.preventDefault();
+    const t = text.trim();
+    if (!t) return;
+    getSocket()?.emit('chat_message', { auctionId: id, text: t }, (ack) => { if (!ack?.ok) toast('Message not sent'); });
+    setText('');
+  }
+
+  return (
+    <div className="room">
+      {intro && (
+        <div className="intro" onClick={() => { seenIntro.add(id); setIntro(false); }}>
+          <div className="mini" style={{ letterSpacing: '0.3em' }}>ENTERING AUCTION</div>
+          <div className="lotno">LOT {String(a.lot).padStart(2, '0')}</div>
+          <div className="it">{a.title}</div>
+        </div>
+      )}
+
+      <div className="room-head">
+        <button className="icon-btn" onClick={onBack} aria-label="Back"><ChevronLeft size={20} /></button>
+        <div className="grow">
+          <div className="lot">Lot {String(a.lot).padStart(2, '0')}</div>
+          <div className="room-title">@{a.sellerName}</div>
+        </div>
+        <span className="mini" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><Eye size={14} /> {viewers}</span>
+        <span className="paddle num">{user.paddle}</span>
+      </div>
+
+      <VideoStage auction={a} live={live} />
+
+      <div className="chat">
+        {chat.length === 0 && <span className="muted">{isHost ? 'No messages yet. Viewers will chat here.' : 'Say hi to the host...'}</span>}
+        {chat.map((m) => (<div key={m.id}><b>@{m.username}</b>{m.text}</div>))}
+        <div ref={chatEnd} />
+      </div>
+      <form className="chat-in" onSubmit={send}>
+        <input className="input" placeholder={isHost ? 'Reply to your viewers...' : 'Say something to the host...'} value={text} maxLength={200} onChange={(e) => setText(e.target.value)} />
+        <button className="icon-btn" aria-label="Send"><Send size={18} /></button>
+      </form>
+
+      <div className="bidcard">
+        <div className="bid-top">
+          <div>
+            <div className="bid-title">{a.title}</div>
+            <div className="mini" style={{ marginTop: 4 }}>{[a.condition, a.size].filter(Boolean).join(' · ') || a.category}</div>
+          </div>
+          <div className={'timer num' + (live && left <= 10000 ? ' hot' : '')}>{ended ? 'Ended' : closing ? '...' : clock(left)}</div>
+        </div>
+
+        <div className="bid-mid">
+          <div>
+            <div className="mini">{a.bidCount ? 'Current bid' : 'Opening bid'}</div>
+            <div key={pulse} className={'bid-amount num' + (pulse ? ' pulse' : '')}>{money(a.currentBid)}</div>
+          </div>
+          <div style={{ textAlign: 'right' }} key={'s' + shake} className={shake ? 'shake' : ''}>
+            {iWin ? <span className="winning">YOU'RE WINNING</span>
+              : a.topBidder ? <span className="outbid">{shake ? 'OUTBID by ' : 'Leading: '}@{a.topBidder} {a.topPaddle}</span>
+              : <span className="mini">No bids yet</span>}
+          </div>
+        </div>
+
+        {ended ? (
+          <div className="ended">
+            <b>{a.topBidder ? 'SOLD' : 'ENDED'}</b>
+            <div className="muted" style={{ marginTop: 4 }}>
+              {a.topBidder ? (iWin ? `You won this lot for ${money(a.currentBid)}.` : `@${a.topBidder} ${a.topPaddle} won at ${money(a.currentBid)}`) : 'No bids were placed'}
+            </div>
+            {iWin && <button className="btn btn-accent btn-block" style={{ marginTop: 12 }} onClick={onPay}>Pay now</button>}
+          </div>
+        ) : isHost ? (
+          <div className="muted" style={{ textAlign: 'center' }}>You're hosting this lot. Bids will appear live.</div>
+        ) : (
+          <>
+            <div className="steps" style={{ marginBottom: 10 }}>
+              {[1, 3].map((m) => (
+                <button key={m} className={mult === m ? 'on' : ''} onClick={() => setMult(m)}>+{money(m * a.minIncrement)}</button>
+              ))}
+            </div>
+            <div className="bid-actions">
+              {canBuyNow ? <button className="btn btn-ghost" disabled={busy} onClick={buyNow}>Buy Now {money(a.buyNowPrice)}</button> : <span />}
+              <button className="btn btn-accent" disabled={busy || !live || iWin} onClick={bid}>
+                {iWin ? 'You lead' : `Bid ${money(amount)}`}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

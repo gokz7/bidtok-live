@@ -1,0 +1,7 @@
+{
+  "appId": "com.bidtok.live",
+  "appName": "BidTok",
+  "webDir": "dist",
+  "server": { "androidScheme": "https" },
+  "backgroundColor": "#0A0A0A"
+}
