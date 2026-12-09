@@ -15,8 +15,9 @@ import {
   HttpError, paddle, getAuction, listAuctions, recentBids, recentChat, addChat,
   createAuction, placeBid, buyNow, closeExpired, nextEndsAt, ordersFor, toId,
 } from './auctions.js';
-import { feed, getPost, createPost, toggleLike, listComments, addComment, toggleFollow, profileStats } from './posts.js';
-import { razorpayEnabled, publicKeyId, createRazorpayOrder, verifySignature } from './payments.js';
+import { feed, getPost, createPost, deletePost, toggleLike, listComments, addComment, toggleFollow, profileStats } from './posts.js';
+import { rateLimit } from './limits.js';
+import { razorpayEnabled, publicKeyId, createRazorpayOrder, verifySignature, verifyWebhook } from './payments.js';
 
 const PORT = process.env.PORT || 4000;
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
@@ -32,8 +33,44 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 await seed(); // only seeds when the database is empty
 
 const app = express();
+app.set('trust proxy', 1); // behind Render's proxy: use the real client IP for rate limits
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' });
+  next();
+});
 app.use(cors({ origin: true })); // prototype: allow any origin (browser, Capacitor APK)
+
+// Razorpay webhook. Needs the RAW body to check the signature, so it is registered before express.json().
+// A payment is marked paid even if the buyer closed the app right after paying.
+app.post('/api/webhooks/razorpay', express.raw({ type: '*/*', limit: '200kb' }), async (req, res, next) => {
+  try {
+    const secret = process.env.RAZORPAY_WEBHOOK_SECRET || '';
+    if (!secret) return res.status(503).json({ error: 'Webhook is not configured' });
+    const sig = req.headers['x-razorpay-signature'];
+    if (!Buffer.isBuffer(req.body) || !verifyWebhook(req.body, sig, secret)) return res.status(400).json({ error: 'Bad signature' });
+    let evt;
+    try { evt = JSON.parse(req.body.toString('utf8')); } catch { return res.status(400).json({ error: 'Bad body' }); }
+    if (evt.event === 'payment.captured' || evt.event === 'order.paid') {
+      const pay = evt.payload?.payment?.entity;
+      const rid = pay?.order_id || evt.payload?.order?.entity?.id;
+      const o = rid ? await db.get('SELECT * FROM orders WHERE razorpay_order_id = ?', String(rid)) : null;
+      // only trust an event whose amount and currency match what we asked Razorpay to charge
+      if (o && pay && pay.currency === 'INR' && pay.amount === o.price * 100) {
+        await db.run(
+          "UPDATE orders SET status = 'paid', razorpay_payment_id = ?, paid_at = ? WHERE id = ? AND status = 'pending_payment'",
+          String(pay.id || ''), Date.now(), o.id
+        );
+      }
+    }
+    res.json({ ok: true }); // always 200 for valid signatures so Razorpay doesn't retry forever
+  } catch (e) {
+    next(e);
+  }
+});
+
 app.use(express.json({ limit: '50kb' }));
+app.use('/api', rateLimit('api', 600, 60_000)); // generous per-IP ceiling for everything
 
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: true } });
@@ -120,7 +157,7 @@ function cleanUrl(u) {
 
 app.use('/uploads', (req, res, next) => { res.set('X-Content-Type-Options', 'nosniff'); next(); }, express.static(UPLOAD_DIR));
 
-app.post('/api/upload', auth, express.raw({ type: Object.keys(MEDIA), limit: '31mb' }), h((req) => {
+app.post('/api/upload', auth, rateLimit('upload', 30, 600_000, (r) => r.user.id), express.raw({ type: Object.keys(MEDIA), limit: '31mb' }), h((req) => {
   const mime = String(req.headers['content-type'] || '').split(';')[0].trim();
   const spec = MEDIA[mime];
   if (!spec) throw new HttpError(415, 'Use a JPG, PNG, WebP, MP4, WebM or MOV file');
@@ -145,11 +182,11 @@ app.get('/api/config', (_req, res) =>
   })
 );
 
-app.post('/api/auth/register', h(async (req) => {
+app.post('/api/auth/register', rateLimit('register', 10, 3_600_000), h(async (req) => {
   const { username, email, password, role } = req.body || {};
   if (!/^[a-zA-Z0-9_]{3,20}$/.test(username || '')) throw new HttpError(400, 'Username: 3-20 letters, numbers or _');
   if (!/^\S+@\S+\.\S+$/.test(email || '')) throw new HttpError(400, 'Enter a valid email');
-  if (typeof password !== 'string' || password.length < 6) throw new HttpError(400, 'Password must be at least 6 characters');
+  if (typeof password !== 'string' || password.length < 8 || password.length > 72) throw new HttpError(400, 'Password must be 8 to 72 characters');
   if (!['buyer', 'seller'].includes(role)) throw new HttpError(400, 'Role must be buyer or seller');
   try {
     const id = await db.insert(
@@ -164,7 +201,7 @@ app.post('/api/auth/register', h(async (req) => {
   }
 }));
 
-app.post('/api/auth/login', h(async (req) => {
+app.post('/api/auth/login', rateLimit('login', 10, 600_000, (r) => `${r.ip}|${String(r.body?.email || '').toLowerCase()}`), h(async (req) => {
   const { email, password } = req.body || {};
   const u = await db.get('SELECT * FROM users WHERE lower(email) = lower(?)', String(email || ''));
   if (!u || !(await bcrypt.compare(String(password || ''), u.password_hash))) throw new HttpError(401, 'Wrong email or password');
@@ -172,6 +209,14 @@ app.post('/api/auth/login', h(async (req) => {
 }));
 
 app.get('/api/me', auth, h((req) => publicUser(req.user)));
+
+app.post('/api/me/password', auth, rateLimit('pw', 5, 600_000, (r) => r.user.id), h(async (req) => {
+  const { current, next } = req.body || {};
+  if (!(await bcrypt.compare(String(current || ''), req.user.password_hash))) throw new HttpError(401, 'Current password is wrong');
+  if (typeof next !== 'string' || next.length < 8 || next.length > 72) throw new HttpError(400, 'New password must be 8 to 72 characters');
+  await db.run('UPDATE users SET password_hash = ? WHERE id = ?', await bcrypt.hash(next, 10), req.user.id);
+  return { ok: true };
+}));
 
 app.get('/api/auctions', auth, h(async () => ({ serverNow: Date.now(), auctions: (await listAuctions()).map(view) })));
 
@@ -181,7 +226,7 @@ app.get('/api/auctions/:id', auth, h(async (req) => {
   return { serverNow: Date.now(), auction: view(a), bids: await recentBids(a.id), chat: await recentChat(a.id) };
 }));
 
-app.post('/api/auctions', auth, h(async (req) => {
+app.post('/api/auctions', auth, rateLimit('lot', 20, 600_000, (r) => r.user.id), h(async (req) => {
   if (req.user.role !== 'seller') throw new HttpError(403, 'Only seller accounts can go live');
   const b = req.body || {};
   const int = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
@@ -207,7 +252,7 @@ app.post('/api/auctions', auth, h(async (req) => {
   return { serverNow: Date.now(), auction: view(await getAuction(id)) };
 }));
 
-app.post('/api/auctions/:id/bid', auth, h(async (req) => {
+app.post('/api/auctions/:id/bid', auth, rateLimit('bid', 40, 60_000, (r) => r.user.id), h(async (req) => {
   const id = toId(req.params.id);
   const { extended } = await placeBid(id, req.user.id, Number(req.body?.amount));
   const a = view(await getAuction(id));
@@ -217,7 +262,7 @@ app.post('/api/auctions/:id/bid', auth, h(async (req) => {
   return { auction: a, extended, serverNow: Date.now() };
 }));
 
-app.post('/api/auctions/:id/buy-now', auth, h(async (req) => {
+app.post('/api/auctions/:id/buy-now', auth, rateLimit('buy', 20, 60_000, (r) => r.user.id), h(async (req) => {
   const id = toId(req.params.id);
   await buyNow(id, req.user.id);
   const a = view(await getAuction(id));
@@ -268,7 +313,7 @@ app.post('/api/orders/:id/pay-simulated', auth, h(async (req) => {
 // ---------- feed ----------
 app.get('/api/feed', auth, h(async (req) => ({ posts: await feed(req.user.id, req.query.tab === 'following') })));
 
-app.post('/api/posts', auth, h(async (req) => {
+app.post('/api/posts', auth, rateLimit('post', 20, 600_000, (r) => r.user.id), h(async (req) => {
   const b = req.body || {};
   const post = await createPost(req.user.id, {
     caption: b.caption, mediaUrl: cleanUrl(b.mediaUrl), mediaType: b.mediaType, auctionId: b.auctionId,
@@ -276,9 +321,10 @@ app.post('/api/posts', auth, h(async (req) => {
   return { post };
 }));
 
+app.delete('/api/posts/:id', auth, h((req) => deletePost(req.user.id, toId(req.params.id))));
 app.post('/api/posts/:id/like', auth, h((req) => toggleLike(req.user.id, toId(req.params.id))));
 app.get('/api/posts/:id/comments', auth, h(async (req) => ({ comments: await listComments(toId(req.params.id)) })));
-app.post('/api/posts/:id/comments', auth, h(async (req) => ({ comment: await addComment(req.user.id, toId(req.params.id), req.body?.text) })));
+app.post('/api/posts/:id/comments', auth, rateLimit('comment', 60, 600_000, (r) => r.user.id), h(async (req) => ({ comment: await addComment(req.user.id, toId(req.params.id), req.body?.text) })));
 app.post('/api/users/:id/follow', auth, h((req) => toggleFollow(req.user.id, toId(req.params.id))));
 app.get('/api/users/:id', auth, h(async (req) => {
   const u = await db.get('SELECT * FROM users WHERE id = ?', toId(req.params.id));
@@ -319,6 +365,9 @@ io.on('connection', (socket) => {
   });
   socket.on('chat_message', async (p, ack) => {
     try {
+      const now = Date.now();
+      if (now - (socket.data.lastChat || 0) < 400) return ack?.({ ok: false }); // max ~2 messages/second per user
+      socket.data.lastChat = now;
       const id = toId(p?.auctionId);
       const text = String(p?.text || '').trim().slice(0, 200);
       if (!text || !(await getAuction(id))) return ack?.({ ok: false });

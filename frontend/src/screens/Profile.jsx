@@ -10,6 +10,18 @@ export default function Profile({ user, onLogout }) {
     api.get(`/api/users/${user.id}`).then((r) => setStats(r.stats)).catch(() => {});
   }, [user.id]);
 
+  const [pw, setPw] = useState(null); // null = closed, otherwise { current, next }
+  const [pwMsg, setPwMsg] = useState('');
+  async function changePassword(e) {
+    e.preventDefault();
+    setPwMsg('');
+    try {
+      await api.post('/api/me/password', { current: pw.current, next: pw.next });
+      setPw(null);
+      setPwMsg('Password changed.');
+    } catch (err) { setPwMsg(err.message); }
+  }
+
   return (
     <>
       <h2 className="page">Profile</h2>
@@ -32,7 +44,20 @@ export default function Profile({ user, onLogout }) {
         <div className="stat"><b className="num">{wins ?? '-'}</b><span className="mini">Orders</span></div>
         <div className="stat"><b className="num">{user.paddle}</b><span className="mini">Paddle number</span></div>
       </div>
-      <button className="btn btn-ghost btn-block" style={{ marginTop: 20 }} onClick={onLogout}><LogOut size={18} /> Log out</button>
+      {pw ? (
+        <form style={{ marginTop: 16, display: 'grid', gap: 10, padding: 14, background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 16 }} onSubmit={changePassword}>
+          <input className="input" type="password" placeholder="Current password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} />
+          <input className="input" type="password" placeholder="New password (8+ characters)" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
+          <div className="row2">
+            <button type="button" className="btn btn-ghost" onClick={() => { setPw(null); setPwMsg(''); }}>Cancel</button>
+            <button className="btn btn-accent">Save</button>
+          </div>
+        </form>
+      ) : (
+        <button className="btn btn-ghost btn-block" style={{ marginTop: 16 }} onClick={() => { setPwMsg(''); setPw({ current: '', next: '' }); }}>Change password</button>
+      )}
+      {pwMsg && <div className={pwMsg === 'Password changed.' ? 'mini' : 'error'} style={{ marginTop: 8 }}>{pwMsg}</div>}
+      <button className="btn btn-ghost btn-block" style={{ marginTop: 12 }} onClick={onLogout}><LogOut size={18} /> Log out</button>
     </>
   );
 }

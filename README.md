@@ -32,14 +32,16 @@ Demo accounts (password `demo1234`): `seller@demo.com`, `buyer1@demo.com`, `buye
 - **Feed**: posts, likes, comments, follow/unfollow, a "Following" tab, posts that link to a live lot with a Bid now button
 - **Payments (Razorpay, test mode)**: winning or Buy Now creates an order that is *awaiting payment*.
   "Pay" opens Razorpay Checkout; the server then verifies Razorpay's signature before marking it paid.
+  A **webhook** (`POST /api/webhooks/razorpay`, signature-checked, amount-checked, idempotent) also marks the order
+  paid if the buyer closes the app right after paying.
+- **Hardening**: rate limits (login, register, bids, uploads, posts), security headers, password rules (8 to 72
+  characters, bcrypt), change password, author-only delete post.
 
 ## What is simulated (say this in your submission)
 - **Live video**: not built. The room plays the seller's uploaded product video (or photo/emoji).
   `VideoStage` in `frontend/src/screens/Room.jsx` is the one place to plug in LiveKit/Agora later.
 - **Money**: with no Razorpay keys the app is in demo mode (the order is marked "Paid (demo mode)").
   With Razorpay *test* keys the checkout is real but no money moves. Live payments need a registered business and KYC.
-- **Payment confirmation** relies on the browser callback + server signature check. A production app would also
-  add a Razorpay webhook so a payment is never lost if the user closes the app mid-payment.
 - **Shipping/tracking**: not implemented.
 - **Scale**: one server instance (live viewer counts and the auction timer live in that process). Scaling out would
   need a Socket.IO adapter (e.g. Redis) and a shared timer.
@@ -48,6 +50,7 @@ Demo accounts (password `demo1234`): `seller@demo.com`, `buyer1@demo.com`, `buye
 ```
 npm run test:concurrency     # 20 simultaneous bids, expects exactly 1 accepted
 npm run test:features        # uploads (incl. malicious files), feed, payments
+npm run test:hardening       # rate limits, change password, delete post, webhook (set RAZORPAY_WEBHOOK_SECRET to include webhook checks)
 ```
 
 ## Environment variables (see backend/.env.example)
@@ -56,6 +59,7 @@ npm run test:features        # uploads (incl. malicious files), feed, payments
 | `DATABASE_URL` | Production database (Postgres connection string, e.g. Neon). Without it the app uses temporary local storage |
 | `JWT_SECRET` | Always set a long random value when deployed |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Real Razorpay checkout (test keys) |
+| `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook: in the Razorpay dashboard (Test mode) go to Settings > Webhooks, add `https://YOUR-APP/api/webhooks/razorpay`, choose events `payment.captured` and `order.paid`, and set a secret; put the same secret here |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_UPLOAD_PRESET` | Photos/videos that survive redeploys |
 
 ## Demo script (4 minutes)

@@ -55,8 +55,9 @@ function Composer({ user, toast, onPosted, onClose }) {
   );
 }
 
-function PostCard({ post, onChange, onOpenRoom, toast }) {
+function PostCard({ post, onChange, onDelete, onOpenRoom, toast }) {
   const [open, setOpen] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(false);
   const [comments, setComments] = useState(null);
   const [text, setText] = useState('');
 
@@ -73,6 +74,14 @@ function PostCard({ post, onChange, onOpenRoom, toast }) {
       const r = await api.post(`/api/users/${post.userId}/follow`);
       onChange({ ...post, following: r.following }, true);
     } catch (e) { toast(e.message); }
+  }
+  async function remove() {
+    if (!confirmDel) {
+      setConfirmDel(true);
+      setTimeout(() => setConfirmDel(false), 3000); // second tap within 3s confirms
+      return;
+    }
+    try { await api.del(`/api/posts/${post.id}`); onDelete(post.id); } catch (e) { toast(e.message); setConfirmDel(false); }
   }
   async function toggleComments() {
     const next = !open;
@@ -101,6 +110,7 @@ function PostCard({ post, onChange, onOpenRoom, toast }) {
         <span className="avatar">{post.username[0].toUpperCase()}</span>
         <div className="grow"><b>@{post.username}</b><div className="mini">{ago(post.at)}</div></div>
         {!post.isMine && <button className={'chip small' + (post.following ? '' : ' on')} onClick={follow}>{post.following ? 'Following' : 'Follow'}</button>}
+        {post.isMine && <button className="chip small" onClick={remove} aria-label="Delete post">{confirmDel ? 'Tap again to delete' : 'Delete'}</button>}
       </div>
 
       {url && post.mediaType === 'image' && <img className="post-media" src={url} alt="" loading="lazy" />}
@@ -167,7 +177,7 @@ export default function Feed({ user, onOpenRoom, toast }) {
       {composing && <Composer user={user} toast={toast} onClose={() => setComposing(false)} onPosted={(p) => { setComposing(false); setPosts((l) => [p, ...(l || [])]); }} />}
       {err && <div className="error">{err}</div>}
       {posts && posts.length === 0 && <div className="empty">{tab === 'following' ? 'Follow sellers to see their posts here.' : 'No posts yet. Be the first!'}</div>}
-      {(posts || []).map((p) => <PostCard key={p.id} post={p} onChange={update} onOpenRoom={onOpenRoom} toast={toast} />)}
+      {(posts || []).map((p) => <PostCard key={p.id} post={p} onChange={update} onDelete={(id) => setPosts((l) => l.filter((x) => x.id !== id))} onOpenRoom={onOpenRoom} toast={toast} />)}
     </>
   );
 }

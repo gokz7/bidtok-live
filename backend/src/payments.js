@@ -36,3 +36,11 @@ export function verifySignature(orderId, paymentId, signature) {
   const b = Buffer.from(String(signature || ''));
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
+
+// Webhook: Razorpay signs the RAW request body with the webhook secret you set in its dashboard.
+export function verifyWebhook(rawBody, signature, secret) {
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+  const a = Buffer.from(expected);
+  const b = Buffer.from(String(signature || ''));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}

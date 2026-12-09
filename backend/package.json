@@ -10,7 +10,8 @@
     "start": "node src/index.js",
     "seed": "node src/seed-cli.js",
     "test:concurrency": "node test/concurrency.js",
-    "test:features": "node test/features.mjs"
+    "test:features": "node test/features.mjs",
+    "test:hardening": "node test/hardening.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

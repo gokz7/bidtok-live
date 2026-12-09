@@ -1,4 +1,4 @@
-import { db } from './db.js';
+import { db, tx } from './db.js';
 import { HttpError, paddle } from './auctions.js';
 
 const SELECT = `
@@ -97,4 +97,17 @@ export async function profileStats(userId) {
     followers: await n('SELECT COUNT(*) AS n FROM follows WHERE following_id = ?'),
     following: await n('SELECT COUNT(*) AS n FROM follows WHERE follower_id = ?'),
   };
+}
+
+// Only the author can delete a post. Its likes and comments go with it.
+export async function deletePost(me, postId) {
+  await tx(async (t) => {
+    const p = await t.get('SELECT user_id FROM posts WHERE id = ? FOR UPDATE', postId);
+    if (!p) throw new HttpError(404, 'Post not found');
+    if (p.user_id !== me) throw new HttpError(403, 'You can only delete your own posts');
+    await t.run('DELETE FROM post_likes WHERE post_id = ?', postId);
+    await t.run('DELETE FROM post_comments WHERE post_id = ?', postId);
+    await t.run('DELETE FROM posts WHERE id = ?', postId);
+  });
+  return { ok: true };
 }
