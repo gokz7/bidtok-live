@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, uploadMedia } from '../api.js';
-import { CATEGORIES } from '../ui.jsx';
+import { CATEGORIES, CAT_EMOJI } from '../ui.jsx';
+import CatIcon from '../CatIcon.jsx';
 import MediaPicker from '../Media.jsx';
 
 const EMOJIS = ['👟', '🐉', '👾', '🧥', '⌚', '🎮', '📷', '🎧', '👜', '📦'];
@@ -72,7 +73,7 @@ export default function GoLive({ user, onCreated, toast }) {
       <label className="label">Category</label>
       <div className="chips">
         {CATEGORIES.map((c) => (
-          <button type="button" key={c} className={'chip' + (f.category === c ? ' on' : '')} onClick={() => setF({ ...f, category: c })}>{c}</button>
+          <button type="button" key={c} className={'chip' + (f.category === c ? ' on' : '')} onClick={() => setF({ ...f, category: c, emoji: CAT_EMOJI[c] || f.emoji })}><CatIcon name={c} size={16} />{c}</button>
         ))}
       </div>
 

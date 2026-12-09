@@ -9,6 +9,7 @@ const USERS = [
   ['pokepullslive', 'pokepulls@demo.com', 'seller'],
   ['pixellabtech', 'pixellab@demo.com', 'seller'],
   ['archivethreads', 'archive@demo.com', 'seller'],
+  ['timepiecesin', 'timepieces@demo.com', 'seller'],
   ['collector_pro', 'buyer1@demo.com', 'buyer'],
   ['sneakerhead_99', 'buyer2@demo.com', 'buyer'],
 ];
@@ -19,6 +20,7 @@ const LOTS = [
   ['pokepulls@demo.com', 'PSA 9 Holo Charizard Base Set', '1st Edition Holographic Slab Pulls ✨', '\u{1F409}', 'Collectibles', 'PSA 9', null, 34000, 55000, 1000, 60],
   ['pixellab@demo.com', 'Modded Game Boy Advance SP IPS V5', 'Retro Handhelds & Rare Tech Drops \u{1F3AE}', '\u{1F47E}', 'Tech', 'Refurbished', null, 9500, 16000, 500, 90],
   ['archive@demo.com', '1994 Carhartt Detroit Jacket Moss Green', '90s Vintage Streetwear Archive', '\u{1F9E5}', 'Fashion', 'Vintage', 'L', 7900, 13500, 500, 120],
+  ['timepieces@demo.com', 'Seiko 5 Sports SRPD Automatic', 'Pre-owned Watch Vault \u231A Box and papers', '\u231A', 'Watches', 'Pre-owned', '40mm', 8500, 14500, 250, 75],
 ];
 
 const POSTS = [
@@ -26,6 +28,7 @@ const POSTS = [
   [1, 'Slab pull night. PSA 9 Charizard is up next ✨'],
   [2, 'IPS V5 mod finished. Handheld heaven \u{1F3AE}'],
   [3, '90s Carhartt drop, moss green, size L \u{1F9E5}'],
+  [4, 'Seiko 5 automatic, full set. Sweeping second hand smooth as ever \u231A'],
 ];
 
 export async function seed({ reset = false } = {}) {

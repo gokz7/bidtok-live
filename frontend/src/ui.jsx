@@ -6,7 +6,8 @@ export function clock(ms) {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
-export const CATEGORIES = ['Sneakers', 'Collectibles', 'Tech', 'Fashion'];
+export const CATEGORIES = ['Sneakers', 'Fashion', 'Watches', 'Collectibles', 'Tech'];
+export const CAT_EMOJI = { Sneakers: '\u{1F45F}', Fashion: '\u{1F9E5}', Watches: '\u231A', Collectibles: '\u{1F409}', Tech: '\u{1F3AE}' };
 
 // Re-render every `ms` so countdowns tick. Returns Date.now().
 import { useEffect, useState } from 'react';

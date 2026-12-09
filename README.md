@@ -79,5 +79,6 @@ npm run test:hardening       # rate limits, change password, delete post, webhoo
    monitor pinging `/api/health` every 5 minutes keeps it awake. Check `/api/health`: it should say `"db":"postgres"`.
    The first run creates the tables and the demo data automatically.
    To reset the hosted demo data: `DATABASE_URL=... npm run seed -- --force` (this wipes that database).
-2. On GitHub add an Actions variable `API_URL` = your https URL, then run the **Build Android APK** workflow.
+2. The launcher icon and splash screen are generated at build time from `frontend/assets/` (gavel + live signal).
+   On GitHub add an Actions variable `API_URL` = your https URL, then run the **Build Android APK** workflow.
    Download `app-debug.apk` from the run's artifacts. Android will ask to allow installs from this source.

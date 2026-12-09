@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Search, Eye, Flame } from 'lucide-react';
 import { api, getSocket, mediaUrl } from '../api.js';
 import { money, clock, useNow, CATEGORIES } from '../ui.jsx';
+import CatIcon from '../CatIcon.jsx';
 
 export default function Discover({ onOpen, onGoLive, user }) {
   const [items, setItems] = useState(null);
@@ -42,7 +43,7 @@ export default function Discover({ onOpen, onGoLive, user }) {
       </div>
       <div className="chips">
         {['All', ...CATEGORIES].map((c) => (
-          <button key={c} className={'chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c}</button>
+          <button key={c} className={'chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c !== 'All' && <CatIcon name={c} size={16} />}{c}</button>
         ))}
       </div>
 
@@ -67,6 +68,7 @@ export default function Discover({ onOpen, onGoLive, user }) {
                 {a.imageUrl ? <img className="card-img" src={mediaUrl(a.imageUrl)} alt="" loading="lazy" /> : <span>{a.emoji}</span>}
                 <span className={'badge' + (live ? '' : ' off')}>{live && <i className="dot" />}{live ? 'LIVE' : 'ENDED'}</span>
                 <span className="views"><Eye size={12} /> {a.viewers}</span>
+                <span className="cat-tag"><CatIcon name={a.category} size={14} /></span>
               </div>
               <div className="card-body">
                 <div className="card-title">{a.title}</div>
