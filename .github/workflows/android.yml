@@ -35,9 +35,9 @@ jobs:
         run: |
           npm install @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
           npx cap add android
-          # App icon + splash screen generated from frontend/assets (gavel + live signal on lime)
+          # App icon + splash screen generated from frontend/assets (gavel + live signal on TikTok red)
           npm install --no-save @capacitor/assets@^4
-          npx capacitor-assets generate --android --iconBackgroundColor '#C8FF00' --iconBackgroundColorDark '#C8FF00' --splashBackgroundColor '#0A0A0A' --splashBackgroundColorDark '#0A0A0A'
+          npx capacitor-assets generate --android --iconBackgroundColor '#FE2C55' --iconBackgroundColorDark '#FE2C55' --splashBackgroundColor '#FFFFFF' --splashBackgroundColorDark '#FFFFFF'
           npx cap sync android
       - name: Build debug APK
         working-directory: frontend/android

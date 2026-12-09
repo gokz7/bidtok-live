@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, Images, Plus, ShoppingBag, User, Zap } from 'lucide-react';
+import { Home, Images, Plus, ShoppingBag, User, Zap } from 'lucide-react';
 import { api, getToken, setToken, connectSocket, disconnectSocket } from './api.js';
 import Auth from './screens/Auth.jsx';
 import Discover from './screens/Discover.jsx';
@@ -66,10 +66,10 @@ export default function App() {
       </div>
 
       <nav className="nav">
-        <NavBtn id="discover" icon={Flame} label="Live" />
+        <NavBtn id="discover" icon={Home} label="Shop" />
         <NavBtn id="feed" icon={Images} label="Feed" />
         <button className={'go' + (tab === 'golive' ? ' on' : '')} onClick={() => setTab('golive')}>
-          <span className="disc"><Plus size={26} /></span>Go Live
+          <span className="disc"><Plus size={22} /></span>
         </button>
         <NavBtn id="orders" icon={ShoppingBag} label="Orders" />
         <NavBtn id="profile" icon={User} label="Profile" />

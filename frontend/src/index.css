@@ -1,15 +1,15 @@
-/* Two-colour system: near-black base + electric lime accent. Everything else is a neutral grey tint.
-   To try teal instead, change --accent to #00E5CC. Nothing else needs to change. */
+/* TikTok Shop look: white base, TikTok red accent (#FE2C55), cyan for the nav-button edge. */
 :root {
-  --bg: #0a0a0a;
-  --card: #141414;
-  --card2: #1c1c1c;
-  --border: #2a2a2a;
-  --text: #f5f5f5;
-  --muted: #8a8a8a;
-  --accent: #c8ff00;
-  --on-accent: #0a0a0a;
-  --radius: 16px;
+  --bg: #ffffff;
+  --card: #ffffff;
+  --card2: #f1f1f2;
+  --border: #e8e8ea;
+  --text: #161823;
+  --muted: #75777e;
+  --accent: #fe2c55;
+  --cyan: #25f4ee;
+  --on-accent: #ffffff;
+  --radius: 10px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -18,7 +18,7 @@
 html, body, #root { margin: 0; min-height: 100%; background: var(--bg); }
 body {
   color: var(--text);
-  font-family: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 15px;
   -webkit-font-smoothing: antialiased;
 }
@@ -191,3 +191,102 @@ select.input { appearance: none; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .intro { display: none; } }
 
 .cat-tag { position: absolute; left: 8px; bottom: 8px; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: rgba(10,10,10,.72); color: var(--accent); }
+
+/* =================== TikTok Shop skin (overrides) =================== */
+.brand .logo { background: var(--text); color: #fff; box-shadow: -2px -2px 0 var(--cyan), 2px 2px 0 var(--accent); }
+.brand em { color: var(--accent); }
+.pill { background: var(--card2); border-color: transparent; color: var(--text); }
+.btn { border-radius: 4px; }
+.btn-ghost { background: var(--card2); border-color: transparent; }
+.input { background: var(--card2); border-color: transparent; border-radius: 6px; }
+.input:focus { border-color: var(--accent); background: #fff; }
+.seg { background: var(--card2); border-color: transparent; }
+.seg button.on { background: #fff; color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.chip { background: var(--card2); border-color: transparent; color: var(--text); }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.error { background: #fff1f3; border-color: #ffd0d8; color: #b4132f; }
+
+/* shop home */
+.shop-search { display: flex; align-items: center; background: #fff; border: 2px solid var(--text); border-radius: 4px; padding-left: 12px; margin-bottom: 12px; overflow: hidden; }
+.shop-search svg { color: var(--muted); flex: none; }
+.shop-search input { flex: 1; border: 0; outline: 0; background: none; padding: 10px; min-width: 0; font-size: 15px; }
+.shop-search button { align-self: stretch; padding: 0 16px; background: var(--accent); color: #fff; font-weight: 700; }
+.cats { display: grid; grid-auto-flow: column; grid-auto-columns: 78px; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.cats::-webkit-scrollbar { display: none; }
+.cat { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: var(--text); }
+.cat .ic { width: 52px; height: 52px; border-radius: 50%; background: var(--card2); display: grid; place-items: center; }
+.cat.on .ic { background: var(--accent); color: #fff; }
+.cat.on { font-weight: 700; color: var(--accent); }
+.promo { margin: 12px 0 14px; padding: 14px 16px; border-radius: 8px; background: linear-gradient(100deg, var(--accent) 0%, #ff6b81 100%); color: #fff; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.promo b { display: block; font-size: 18px; letter-spacing: -0.01em; }
+.promo span { font-size: 13px; opacity: .92; }
+.promo .btn { background: #fff; color: var(--accent); min-height: 38px; padding: 0 14px; }
+.sec-title { font-size: 17px; font-weight: 800; margin: 4px 0 10px; }
+.grid { gap: 10px; }
+.card { background: transparent; border: 0; border-radius: 0; overflow: visible; }
+.card.live, .card.done { box-shadow: none; }
+.card.done { opacity: .6; }
+.card-media { height: auto; aspect-ratio: 1 / 1; border-radius: 8px; overflow: hidden; background: var(--card2); }
+.card-body { padding: 8px 2px 4px; }
+.card-title { font-weight: 500; font-size: 14px; min-height: 36px; }
+.ptags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.ptag { font-size: 10.5px; padding: 1px 5px; border-radius: 2px; border: 1px solid var(--accent); color: var(--accent); }
+.ptag.grey { border-color: var(--border); color: var(--muted); }
+.card-meta { margin-top: 6px; }
+.price { color: var(--accent); font-weight: 800; font-size: 18px; }
+.badge { background: var(--accent); color: #fff; border-radius: 3px; }
+.badge.off { background: rgba(0,0,0,.55); color: #fff; border: 0; }
+.views { background: rgba(0,0,0,.55); color: #fff; border-radius: 3px; }
+.cat-tag { background: rgba(255,255,255,.92); color: var(--text); }
+
+/* nav (TikTok bottom bar) */
+.nav { background: #fff; backdrop-filter: none; border-top: 1px solid var(--border); }
+.nav button { color: var(--muted); }
+.nav button.on { color: var(--text); font-weight: 700; }
+.nav .go { color: var(--muted); }
+.nav .go.on { color: var(--text); }
+.nav .go span.disc { width: 46px; height: 32px; border-radius: 9px; margin-top: 0; background: #fff; color: var(--text); box-shadow: -3px 0 0 var(--cyan), 3px 0 0 var(--accent); border: 1.5px solid var(--text); }
+
+/* lot / product page */
+.room { background: #fff; }
+.icon-btn { background: var(--card2); border-color: transparent; }
+.lot::after { background: var(--accent); }
+.stage { border-color: transparent; border-radius: 8px; background: radial-gradient(circle at 50% 40%, #2b2b30, #111); }
+.stage .sub { color: #fff; }
+.chat b { color: var(--accent); }
+.bidcard { border: 0; border-top: 1px solid var(--border); border-radius: 0; margin: 0; padding: 12px 14px calc(var(--safe-bottom) + 12px); box-shadow: 0 -4px 16px rgba(0,0,0,.05); }
+.timer { border-color: var(--border); }
+.paddle { border-color: var(--accent); color: var(--accent); }
+.steps button { background: var(--card2); border-color: transparent; color: var(--text); }
+.steps button.on { background: #fff; border-color: var(--accent); color: var(--accent); }
+.intro { background: #fff; }
+.toast { background: rgba(22,24,35,.92); color: #fff; }
+.list-item, .stat, .composer { background: #fff; border-color: var(--border); }
+.list-item .em, .lotlink .em { background: var(--card2); }
+.emoji-pick button { background: var(--card2); border-color: transparent; }
+.picked { background: var(--card2); border-color: transparent; }
+.comments, .lotlink { background: var(--card2); border-color: transparent; }
+
+/* TikTok vertical feed */
+.reel { position: relative; height: min(74dvh, 640px); border-radius: 8px; overflow: hidden; margin-bottom: 14px; background: linear-gradient(160deg, #2b2b30, #0c0c0e); color: #fff; animation: rise .3s ease both; }
+.reel-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.reel-emoji { position: absolute; inset: 0; display: grid; place-items: center; font-size: 110px; opacity: .9; }
+.reel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 45%, rgba(0,0,0,.72)); pointer-events: none; }
+.reel-info { position: absolute; left: 12px; right: 76px; bottom: 12px; z-index: 2; }
+.reel-info .u { font-weight: 800; font-size: 16px; }
+.reel-info .cap { font-size: 14px; line-height: 1.35; margin-top: 4px; text-shadow: 0 1px 3px rgba(0,0,0,.5); }
+.reel-info .when { font-size: 12px; opacity: .8; margin-top: 4px; }
+.reel-rail { position: absolute; right: 8px; bottom: 14px; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.reel-rail button { display: flex; flex-direction: column; align-items: center; gap: 3px; color: #fff; font-size: 12px; font-weight: 600; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.reel-rail .liked { color: var(--accent); }
+.reel-av { position: relative; margin-bottom: 6px; }
+.reel-av .avatar { width: 46px; height: 46px; border: 2px solid #fff; background: var(--text); color: #fff; }
+.reel-av .plus { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 14px; font-weight: 700; line-height: 1; }
+.reel-av .plus.on { background: #fff; color: var(--accent); }
+.reel-prod { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 6px; background: rgba(255,255,255,.95); color: var(--text); border-radius: 8px; width: 100%; text-align: left; }
+.reel-prod .em { width: 40px; height: 40px; border-radius: 6px; background: var(--card2); display: grid; place-items: center; font-size: 20px; overflow: hidden; flex: none; }
+.reel-prod .em img { width: 100%; height: 100%; object-fit: cover; }
+.reel-prod .grow { flex: 1; min-width: 0; }
+.reel-prod .t { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reel-prod .go-btn { background: var(--accent); color: #fff; font-weight: 700; font-size: 12px; padding: 7px 10px; border-radius: 4px; flex: none; }
+.reel-comments { margin: -8px 0 14px; }

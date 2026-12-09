@@ -37,23 +37,27 @@ export default function Discover({ onOpen, onGoLive, user }) {
 
   return (
     <>
-      <div className="search">
+      <div className="shop-search">
         <Search size={18} />
-        <input className="input" placeholder="Search live auctions, sneakers..." value={q} onChange={(e) => setQ(e.target.value)} />
+        <input placeholder="Search products, sellers..." value={q} onChange={(e) => setQ(e.target.value)} />
+        <button type="button" aria-label="Search">Search</button>
       </div>
-      <div className="chips">
+      <div className="cats">
         {['All', ...CATEGORIES].map((c) => (
-          <button key={c} className={'chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c !== 'All' && <CatIcon name={c} size={16} />}{c}</button>
+          <button key={c} className={'cat' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>
+            <span className="ic">{c === 'All' ? <Flame size={22} /> : <CatIcon name={c} size={22} />}</span>{c}
+          </button>
         ))}
       </div>
 
-      <div className="banner">
+      <div className="promo">
         <div>
-          <b><Flame size={12} style={{ verticalAlign: -1 }} /> LIVE DROP EVENT</b>
-          <span>Tap any stream to bid in real time.</span>
+          <b>Live auction deals</b>
+          <span>Bid in real time. Highest bid wins.</span>
         </div>
-        {user.role === 'seller' && <button className="btn btn-accent" onClick={onGoLive}>+ Go Live</button>}
+        {user.role === 'seller' && <button className="btn" onClick={onGoLive}>+ Sell</button>}
       </div>
+      <div className="sec-title">Trending now</div>
 
       {err && <div className="error">{err}</div>}
       {items && shown.length === 0 && !err && <div className="empty">No auctions here yet.</div>}
@@ -72,11 +76,15 @@ export default function Discover({ onOpen, onGoLive, user }) {
               </div>
               <div className="card-body">
                 <div className="card-title">{a.title}</div>
+                <div className="ptags">
+                  {live ? <span className="ptag">Live auction</span> : <span className="ptag grey">Ended</span>}
+                  {a.buyNowPrice ? <span className="ptag">Buy now</span> : null}
+                </div>
                 <div className="card-meta">
                   <span className="price num">{money(a.currentBid)}</span>
-                  <span className="mini num">{live ? clock(left) : 'Sold'}</span>
+                  <span className="mini num">{live ? clock(left) + ' left' : 'Sold'}</span>
                 </div>
-                <div className="mini" style={{ marginTop: 4 }}>@{a.sellerName}</div>
+                <div className="mini" style={{ marginTop: 3 }}>@{a.sellerName} · {a.bidCount} bids</div>
               </div>
             </button>
           );

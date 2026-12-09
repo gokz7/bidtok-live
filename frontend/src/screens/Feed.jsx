@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Heart, MessageCircle, Send, Plus } from 'lucide-react';
+import { Heart, MessageCircle, Send, Plus, Trash2 } from 'lucide-react';
 import { api, mediaUrl, uploadMedia } from '../api.js';
 import { money } from '../ui.jsx';
 import MediaPicker from '../Media.jsx';
@@ -105,44 +105,46 @@ function PostCard({ post, onChange, onDelete, onOpenRoom, toast }) {
   const url = mediaUrl(post.mediaUrl);
   const a = post.auction;
   return (
-    <article className="post">
-      <div className="post-head">
-        <span className="avatar">{post.username[0].toUpperCase()}</span>
-        <div className="grow"><b>@{post.username}</b><div className="mini">{ago(post.at)}</div></div>
-        {!post.isMine && <button className={'chip small' + (post.following ? '' : ' on')} onClick={follow}>{post.following ? 'Following' : 'Follow'}</button>}
-        {post.isMine && <button className="chip small" onClick={remove} aria-label="Delete post">{confirmDel ? 'Tap again to delete' : 'Delete'}</button>}
+    <>
+    <article className="reel">
+      {url && post.mediaType === 'image' && <img className="reel-media" src={url} alt="" loading="lazy" />}
+      {url && post.mediaType === 'video' && <video className="reel-media" src={url} autoPlay muted loop playsInline preload="metadata" onClick={(e) => (e.target.paused ? e.target.play() : e.target.pause())} />}
+      {!url && <div className="reel-emoji">{a ? (a.imageUrl ? <img className="reel-media" src={mediaUrl(a.imageUrl)} alt="" /> : a.emoji) : '\u{1F6CD}'}</div>}
+
+      <div className="reel-rail">
+        <div className="reel-av">
+          <span className="avatar">{post.username[0].toUpperCase()}</span>
+          {!post.isMine && <button className={'plus' + (post.following ? ' on' : '')} onClick={follow} aria-label={post.following ? 'Following' : 'Follow'}>{post.following ? '\u2713' : '+'}</button>}
+        </div>
+        <button onClick={like} aria-label="Like" className={post.liked ? 'liked' : ''}><Heart size={32} fill={post.liked ? 'currentColor' : 'none'} /><span className="num">{post.likes}</span></button>
+        <button onClick={toggleComments} aria-label="Comments"><MessageCircle size={32} /><span className="num">{post.comments}</span></button>
+        {post.isMine && <button onClick={remove} aria-label="Delete post"><Trash2 size={28} /><span>{confirmDel ? 'Tap again' : 'Delete'}</span></button>}
       </div>
 
-      {url && post.mediaType === 'image' && <img className="post-media" src={url} alt="" loading="lazy" />}
-      {url && post.mediaType === 'video' && <video className="post-media" src={url} controls playsInline preload="metadata" />}
-
-      <div className="post-actions">
-        <button onClick={like} aria-label="Like" className={post.liked ? 'liked' : ''}><Heart size={22} fill={post.liked ? 'currentColor' : 'none'} /> <span className="num">{post.likes}</span></button>
-        <button onClick={toggleComments} aria-label="Comments"><MessageCircle size={22} /> <span className="num">{post.comments}</span></button>
+      <div className="reel-info">
+        <div className="u">@{post.username}</div>
+        {post.caption && <div className="cap">{post.caption}</div>}
+        <div className="when">{ago(post.at)}</div>
+        {a && (
+          <button className="reel-prod" onClick={() => a.status === 'active' && onOpenRoom(a.id)}>
+            <span className="em">{a.imageUrl ? <img src={mediaUrl(a.imageUrl)} alt="" /> : a.emoji}</span>
+            <span className="grow"><div className="t">{a.title}</div><div className="price num" style={{ fontSize: 15 }}>{money(a.currentBid)}</div></span>
+            {a.status === 'active' ? <span className="go-btn">Bid now</span> : <span className="mini">Ended</span>}
+          </button>
+        )}
       </div>
-      {post.caption && <div className="post-caption"><b>@{post.username}</b> {post.caption}</div>}
-
-      {a && (
-        <div className="lotlink">
-          <span className="em">{a.imageUrl ? <img src={mediaUrl(a.imageUrl)} alt="" /> : a.emoji}</span>
-          <div className="grow"><div className="t">{a.title}</div><div className="price num" style={{ fontSize: 15 }}>{money(a.currentBid)}</div></div>
-          {a.status === 'active'
-            ? <button className="btn btn-accent small" onClick={() => onOpenRoom(a.id)}>Bid now</button>
-            : <span className="mini">Ended</span>}
-        </div>
-      )}
-
-      {open && (
-        <div className="comments">
-          {(comments || []).map((c) => <div key={c.id}><b>@{c.username}</b> {c.text}</div>)}
-          {comments && comments.length === 0 && <div className="muted">No comments yet.</div>}
-          <form className="chat-in" style={{ padding: '8px 0 0' }} onSubmit={send}>
-            <input className="input" placeholder="Add a comment..." value={text} maxLength={200} onChange={(e) => setText(e.target.value)} />
-            <button className="icon-btn" aria-label="Send"><Send size={18} /></button>
-          </form>
-        </div>
-      )}
     </article>
+    {open && (
+      <div className="comments reel-comments">
+        {(comments || []).map((c) => <div key={c.id}><b>@{c.username}</b> {c.text}</div>)}
+        {comments && comments.length === 0 && <div className="muted">No comments yet.</div>}
+        <form className="chat-in" style={{ padding: '8px 0 0' }} onSubmit={send}>
+          <input className="input" placeholder="Add a comment..." value={text} maxLength={200} onChange={(e) => setText(e.target.value)} />
+          <button className="icon-btn" aria-label="Send"><Send size={18} /></button>
+        </form>
+      </div>
+    )}
+    </>
   );
 }
 
