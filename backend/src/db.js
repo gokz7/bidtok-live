@@ -1,27 +1,109 @@
-// SQLite via Node's built-in node:sqlite (no native compile step, works on Windows).
-// All money is stored as whole US dollars (integers). Times are epoch milliseconds (server clock).
-import { DatabaseSync } from 'node:sqlite';
+// Postgres, in two modes with the SAME SQL:
+//   - DATABASE_URL set  -> real Postgres (Neon, Render Postgres, local). Use this in production.
+//   - DATABASE_URL unset -> PGlite: Postgres compiled to WebAssembly, stored in ./pgdata.
+//     Zero install for local development. Not for production: Render's free disk is wiped on restart.
+// Money is whole rupees (integers). Times are epoch milliseconds (BIGINT, server clock).
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import pg from 'pg';
+
+pg.types.setTypeParser(20, (v) => Number(v)); // int8 (BIGINT, COUNT(*)) -> JS number
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
-const file = process.env.DB_FILE || path.join(dir, '..', 'bidtok.db');
+const URL = process.env.DATABASE_URL || '';
 
-export const db = new DatabaseSync(file);
-db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+let pool = null;
+let lite = null;
+if (URL) {
+  const local = /@(localhost|127\.0\.0\.1)[:/]/.test(URL) || /host=\/|%2F/.test(URL);
+  pool = new pg.Pool({
+    connectionString: URL,
+    max: 10,
+    connectionTimeoutMillis: 20000, // Neon may need a moment to wake from idle
+    idleTimeoutMillis: 30000,
+    ssl: local ? false : { rejectUnauthorized: true },
+  });
+  pool.on('error', (e) => console.error('[db] idle client error:', e.message));
+} else {
+  const { PGlite } = await import('@electric-sql/pglite');
+  lite = new PGlite(process.env.PGLITE_DIR || path.join(dir, '..', 'pgdata'));
+  await lite.waitReady;
+  if (process.env.RENDER || process.env.NODE_ENV === 'production') {
+    console.warn('[warn] DATABASE_URL is not set: using a temporary local database that is LOST on restart.');
+  }
+}
+export const dbMode = pool ? 'postgres' : 'pglite';
 
-db.exec(`
+// "?" placeholders -> $1, $2 ... so the SQL stays easy to read.
+const toPg = (sql) => {
+  let i = 0;
+  return sql.replace(/\?/g, () => `$${++i}`);
+};
+const norm = (row) => {
+  for (const k of Object.keys(row)) if (typeof row[k] === 'bigint') row[k] = Number(row[k]);
+  return row;
+};
+
+// query(sql, params) -> { rows, rowCount }. Builds the small API the rest of the app uses.
+function makeApi(query) {
+  const all = async (sql, ...p) => (await query(toPg(sql), p)).rows.map(norm);
+  return {
+    all,
+    get: async (sql, ...p) => (await all(sql, ...p))[0],
+    run: async (sql, ...p) => {
+      const r = await query(toPg(sql), p);
+      return { changes: r.rowCount ?? r.affectedRows ?? 0 };
+    },
+    // INSERT ... -> new row id
+    insert: async (sql, ...p) => (await all(sql + ' RETURNING id', ...p))[0].id,
+  };
+}
+
+export const db = pool
+  ? makeApi((s, p) => pool.query(s, p))
+  : makeApi((s, p) => lite.query(s, p));
+
+// Run fn inside ONE transaction. Inside it, lock rows with "SELECT ... FOR UPDATE": a second
+// transaction touching the same row waits, then re-reads the fresh values. That is what makes
+// simultaneous bids safe. fn receives a transaction-bound copy of the db API.
+export async function tx(fn) {
+  if (pool) {
+    const c = await pool.connect();
+    let broken = false;
+    try {
+      await c.query('BEGIN');
+      const out = await fn(makeApi((s, p) => c.query(s, p)));
+      await c.query('COMMIT');
+      return out;
+    } catch (e) {
+      try { await c.query('ROLLBACK'); } catch { broken = true; }
+      throw e;
+    } finally {
+      c.release(broken);
+    }
+  }
+  return lite.transaction((t) => fn(makeApi((s, p) => t.query(s, p))));
+}
+
+export async function closeDb() {
+  if (pool) await pool.end();
+  else await lite.close();
+}
+
+const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  id SERIAL PRIMARY KEY,
+  username TEXT NOT NULL,
+  email TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('buyer','seller')),
-  created_at INTEGER NOT NULL
+  created_at BIGINT NOT NULL
 );
+CREATE UNIQUE INDEX IF NOT EXISTS users_username_ci ON users (lower(username));
+CREATE UNIQUE INDEX IF NOT EXISTS users_email_ci ON users (lower(email));
 
 CREATE TABLE IF NOT EXISTS auctions (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   seller_id INTEGER NOT NULL REFERENCES users(id),
   title TEXT NOT NULL,
   subtitle TEXT,
@@ -34,97 +116,83 @@ CREATE TABLE IF NOT EXISTS auctions (
   min_increment INTEGER NOT NULL DEFAULT 5,
   current_bid INTEGER NOT NULL,
   highest_bidder_id INTEGER REFERENCES users(id),
-  ends_at INTEGER NOT NULL,
+  ends_at BIGINT NOT NULL,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','ended')),
-  created_at INTEGER NOT NULL
+  created_at BIGINT NOT NULL,
+  image_url TEXT,
+  video_url TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_auctions_active ON auctions(status, ends_at);
 
 CREATE TABLE IF NOT EXISTS bids (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   auction_id INTEGER NOT NULL REFERENCES auctions(id),
   user_id INTEGER NOT NULL REFERENCES users(id),
   amount INTEGER NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_bids_auction ON bids(auction_id, id DESC);
 
 -- UNIQUE(auction_id): one auction can only ever produce one order, even if the closer runs twice.
 CREATE TABLE IF NOT EXISTS orders (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id),
   auction_id INTEGER NOT NULL UNIQUE REFERENCES auctions(id),
   title TEXT NOT NULL,
   emoji TEXT NOT NULL,
+  image_url TEXT,
   seller_name TEXT NOT NULL,
   price INTEGER NOT NULL,
-  status TEXT NOT NULL DEFAULT 'paid_simulated',
-  created_at INTEGER NOT NULL
+  status TEXT NOT NULL DEFAULT 'pending_payment',
+  razorpay_order_id TEXT,
+  razorpay_payment_id TEXT,
+  paid_at BIGINT,
+  created_at BIGINT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id, id DESC);
 
 CREATE TABLE IF NOT EXISTS chat_messages (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   auction_id INTEGER NOT NULL REFERENCES auctions(id),
   user_id INTEGER NOT NULL REFERENCES users(id),
   text TEXT NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_chat_auction ON chat_messages(auction_id, id DESC);
-`);
 
-// Run fn inside a write transaction. BEGIN IMMEDIATE takes the write lock up front, so two
-// writers can never interleave a read-check-then-write sequence (this is what makes bidding safe).
-export function tx(fn) {
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const result = fn();
-    db.exec('COMMIT');
-    return result;
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
-}
-
-// ---- Feed tables ----
-db.exec(`
 CREATE TABLE IF NOT EXISTS posts (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id),
   caption TEXT NOT NULL DEFAULT '',
   media_url TEXT,
   media_type TEXT CHECK (media_type IN ('image','video')),
   auction_id INTEGER REFERENCES auctions(id),
-  created_at INTEGER NOT NULL
+  created_at BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_posts_user ON posts(user_id, id DESC);
+
 CREATE TABLE IF NOT EXISTS post_likes (
   post_id INTEGER NOT NULL REFERENCES posts(id),
   user_id INTEGER NOT NULL REFERENCES users(id),
   PRIMARY KEY (post_id, user_id)
 );
+
 CREATE TABLE IF NOT EXISTS post_comments (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   post_id INTEGER NOT NULL REFERENCES posts(id),
   user_id INTEGER NOT NULL REFERENCES users(id),
   text TEXT NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_comments_post ON post_comments(post_id, id);
+
 CREATE TABLE IF NOT EXISTS follows (
   follower_id INTEGER NOT NULL REFERENCES users(id),
   following_id INTEGER NOT NULL REFERENCES users(id),
   PRIMARY KEY (follower_id, following_id)
 );
-`);
+`;
 
-// ---- Migrations for databases created by an earlier version ----
-function addColumn(table, col, def) {
-  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
-  if (!cols.some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
-}
-addColumn('auctions', 'image_url', 'TEXT');
-addColumn('auctions', 'video_url', 'TEXT');
-addColumn('orders', 'image_url', 'TEXT');
-addColumn('orders', 'razorpay_order_id', 'TEXT');
-addColumn('orders', 'razorpay_payment_id', 'TEXT');
-addColumn('orders', 'paid_at', 'INTEGER');
+// Create tables on startup (safe to run every time).
+if (pool) await pool.query(SCHEMA);
+else await lite.exec(SCHEMA);

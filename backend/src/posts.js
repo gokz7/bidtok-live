@@ -23,75 +23,78 @@ function shape(r, me) {
   };
 }
 
-export function feed(me, followingOnly) {
+export async function feed(me, followingOnly) {
   const where = followingOnly
     ? ' WHERE p.user_id IN (SELECT following_id FROM follows WHERE follower_id = ?) OR p.user_id = ?'
     : '';
   const params = followingOnly ? [me, me, me, me] : [me, me];
-  return db.prepare(SELECT + where + ' ORDER BY p.id DESC LIMIT 40').all(...params).map((r) => shape(r, me));
+  const rows = await db.all(SELECT + where + ' ORDER BY p.id DESC LIMIT 40', ...params);
+  return rows.map((r) => shape(r, me));
 }
 
-export function getPost(id, me) {
-  const r = db.prepare(SELECT + ' WHERE p.id = ?').get(me, me, id);
+export async function getPost(id, me) {
+  const r = await db.get(SELECT + ' WHERE p.id = ?', me, me, id);
   return r ? shape(r, me) : null;
 }
 
-export function createPost(me, { caption, mediaUrl, mediaType, auctionId }) {
+export async function createPost(me, { caption, mediaUrl, mediaType, auctionId }) {
   caption = String(caption || '').trim().slice(0, 300);
   if (!caption && !mediaUrl) throw new HttpError(400, 'Add a caption or a photo/video');
   if (mediaUrl && !['image', 'video'].includes(mediaType)) throw new HttpError(400, 'Invalid media type');
+  let linked = null;
   if (auctionId) {
-    const a = db.prepare('SELECT seller_id FROM auctions WHERE id = ?').get(Number(auctionId));
+    const n = Number(auctionId);
+    const a = Number.isSafeInteger(n) && n > 0 && n <= 2_147_483_647 ? await db.get('SELECT seller_id FROM auctions WHERE id = ?', n) : null;
     if (!a || a.seller_id !== me) throw new HttpError(403, 'You can only link your own lots');
+    linked = n;
   }
-  const r = db
-    .prepare('INSERT INTO posts (user_id, caption, media_url, media_type, auction_id, created_at) VALUES (?,?,?,?,?,?)')
-    .run(me, caption, mediaUrl || null, mediaUrl ? mediaType : null, auctionId ? Number(auctionId) : null, Date.now());
-  return getPost(Number(r.lastInsertRowid), me);
+  const id = await db.insert(
+    'INSERT INTO posts (user_id, caption, media_url, media_type, auction_id, created_at) VALUES (?,?,?,?,?,?)',
+    me, caption, mediaUrl || null, mediaUrl ? mediaType : null, linked, Date.now()
+  );
+  return getPost(id, me);
 }
 
-export function toggleLike(me, postId) {
-  if (!db.prepare('SELECT 1 FROM posts WHERE id = ?').get(postId)) throw new HttpError(404, 'Post not found');
-  const had = db.prepare('SELECT 1 FROM post_likes WHERE post_id = ? AND user_id = ?').get(postId, me);
-  if (had) db.prepare('DELETE FROM post_likes WHERE post_id = ? AND user_id = ?').run(postId, me);
-  else db.prepare('INSERT OR IGNORE INTO post_likes (post_id, user_id) VALUES (?,?)').run(postId, me);
-  const count = db.prepare('SELECT COUNT(*) AS n FROM post_likes WHERE post_id = ?').get(postId).n;
+export async function toggleLike(me, postId) {
+  if (!(await db.get('SELECT 1 AS x FROM posts WHERE id = ?', postId))) throw new HttpError(404, 'Post not found');
+  const had = await db.get('SELECT 1 AS x FROM post_likes WHERE post_id = ? AND user_id = ?', postId, me);
+  if (had) await db.run('DELETE FROM post_likes WHERE post_id = ? AND user_id = ?', postId, me);
+  else await db.run('INSERT INTO post_likes (post_id, user_id) VALUES (?,?) ON CONFLICT DO NOTHING', postId, me);
+  const count = (await db.get('SELECT COUNT(*) AS n FROM post_likes WHERE post_id = ?', postId)).n;
   return { liked: !had, count };
 }
 
-export function listComments(postId) {
-  return db
-    .prepare(
-      `SELECT c.id, c.text, c.created_at AS at, c.user_id AS userId, u.username
-       FROM post_comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ? ORDER BY c.id ASC LIMIT 100`
-    )
-    .all(postId);
-}
+export const listComments = (postId) =>
+  db.all(
+    `SELECT c.id, c.text, c.created_at AS "at", c.user_id AS "userId", u.username
+     FROM post_comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ? ORDER BY c.id ASC LIMIT 100`,
+    postId
+  );
 
-export function addComment(me, postId, text) {
+export async function addComment(me, postId, text) {
   text = String(text || '').trim().slice(0, 200);
   if (!text) throw new HttpError(400, 'Write a comment first');
-  if (!db.prepare('SELECT 1 FROM posts WHERE id = ?').get(postId)) throw new HttpError(404, 'Post not found');
+  if (!(await db.get('SELECT 1 AS x FROM posts WHERE id = ?', postId))) throw new HttpError(404, 'Post not found');
   const at = Date.now();
-  const r = db.prepare('INSERT INTO post_comments (post_id, user_id, text, created_at) VALUES (?,?,?,?)').run(postId, me, text, at);
-  const u = db.prepare('SELECT username FROM users WHERE id = ?').get(me);
-  return { id: Number(r.lastInsertRowid), text, at, userId: me, username: u.username };
+  const id = await db.insert('INSERT INTO post_comments (post_id, user_id, text, created_at) VALUES (?,?,?,?)', postId, me, text, at);
+  const u = await db.get('SELECT username FROM users WHERE id = ?', me);
+  return { id, text, at, userId: me, username: u.username };
 }
 
-export function toggleFollow(me, targetId) {
+export async function toggleFollow(me, targetId) {
   if (me === targetId) throw new HttpError(400, "You can't follow yourself");
-  if (!db.prepare('SELECT 1 FROM users WHERE id = ?').get(targetId)) throw new HttpError(404, 'User not found');
-  const had = db.prepare('SELECT 1 FROM follows WHERE follower_id = ? AND following_id = ?').get(me, targetId);
-  if (had) db.prepare('DELETE FROM follows WHERE follower_id = ? AND following_id = ?').run(me, targetId);
-  else db.prepare('INSERT OR IGNORE INTO follows (follower_id, following_id) VALUES (?,?)').run(me, targetId);
+  if (!(await db.get('SELECT 1 AS x FROM users WHERE id = ?', targetId))) throw new HttpError(404, 'User not found');
+  const had = await db.get('SELECT 1 AS x FROM follows WHERE follower_id = ? AND following_id = ?', me, targetId);
+  if (had) await db.run('DELETE FROM follows WHERE follower_id = ? AND following_id = ?', me, targetId);
+  else await db.run('INSERT INTO follows (follower_id, following_id) VALUES (?,?) ON CONFLICT DO NOTHING', me, targetId);
   return { following: !had };
 }
 
-export function profileStats(userId) {
-  const n = (sql) => db.prepare(sql).get(userId).n;
+export async function profileStats(userId) {
+  const n = async (sql) => (await db.get(sql, userId)).n;
   return {
-    posts: n('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?'),
-    followers: n('SELECT COUNT(*) AS n FROM follows WHERE following_id = ?'),
-    following: n('SELECT COUNT(*) AS n FROM follows WHERE follower_id = ?'),
+    posts: await n('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?'),
+    followers: await n('SELECT COUNT(*) AS n FROM follows WHERE following_id = ?'),
+    following: await n('SELECT COUNT(*) AS n FROM follows WHERE follower_id = ?'),
   };
 }

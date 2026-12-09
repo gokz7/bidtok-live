@@ -1,16 +1,19 @@
 # BidTok.live
 
 Live-auction + social-feed prototype combining Whatnot-style auctions (timed bidding, anti-snipe, Buy Now)
-with a TikTok-Shop/Instagram-style discovery grid and feed. Node + Express + Socket.IO + SQLite backend,
+with a TikTok-Shop/Instagram-style discovery grid and feed. Node + Express + Socket.IO + Postgres backend,
 React (Vite) frontend. Prices are in Indian rupees (INR).
 
-## Run it (Windows, macOS, Linux). Needs Node 22.5 or newer.
+## Run it (Windows, macOS, Linux). Needs Node 20 or newer.
 
 ```
 npm run setup      # installs everything and builds the frontend (1-3 minutes)
-npm run seed       # (re)creates the demo data. Wipes the database. Run it once after updating.
+npm run seed       # (re)creates the demo data in the LOCAL database. Wipes it. Run it once after updating.
 npm start          # app + API on http://localhost:4000
 ```
+
+With no `DATABASE_URL`, the app uses a built-in local Postgres (PGlite, stored in `backend/pgdata`), so nothing
+needs installing. In production set `DATABASE_URL` to a real Postgres (e.g. a free Neon database).
 
 Open http://localhost:4000 in two browser windows (one normal, one private) to see real-time bidding.
 
@@ -19,9 +22,10 @@ Demo accounts (password `demo1234`): `seller@demo.com`, `buyer1@demo.com`, `buye
 ## What is real
 - Accounts (bcrypt + JWT), seller/buyer roles
 - Auctions with a **server-side clock**; clients only display it
-- Bidding in one write transaction: two simultaneous bids can never both win
+- Bidding in one database transaction that locks the auction row (`SELECT ... FOR UPDATE`): two simultaneous bids can never both win
 - Anti-snipe: a valid bid in the last 10 seconds resets the clock to 10 seconds
-- A server job closes expired auctions every second and creates exactly one order for the winner
+- The server sleeps until the next auction is due, then closes it and creates exactly one order for the winner
+  (no per-second polling, so an idle database can sleep)
 - Real-time bids, chat, viewer counts, lobby updates over Socket.IO
 - **Photos and videos**: sellers attach a photo and a product video to a lot (the video loops in the room);
   anyone can post photos/videos to the feed. Uploads are checked by real file header, size and type.
@@ -37,8 +41,8 @@ Demo accounts (password `demo1234`): `seller@demo.com`, `buyer1@demo.com`, `buye
 - **Payment confirmation** relies on the browser callback + server signature check. A production app would also
   add a Razorpay webhook so a payment is never lost if the user closes the app mid-payment.
 - **Shipping/tracking**: not implemented.
-- **Database**: SQLite (`backend/bidtok.db`) via Node's built-in `node:sqlite`. Fine for one server instance;
-  production would use Postgres.
+- **Scale**: one server instance (live viewer counts and the auction timer live in that process). Scaling out would
+  need a Socket.IO adapter (e.g. Redis) and a shared timer.
 
 ## Prove it works (server must be running)
 ```
@@ -49,6 +53,7 @@ npm run test:features        # uploads (incl. malicious files), feed, payments
 ## Environment variables (see backend/.env.example)
 | Variable | Needed for |
 |---|---|
+| `DATABASE_URL` | Production database (Postgres connection string, e.g. Neon). Without it the app uses temporary local storage |
 | `JWT_SECRET` | Always set a long random value when deployed |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Real Razorpay checkout (test keys) |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_UPLOAD_PRESET` | Photos/videos that survive redeploys |
@@ -62,9 +67,13 @@ npm run test:features        # uploads (incl. malicious files), feed, payments
 6. Run `npm run test:concurrency` in a terminal.
 
 ## Deploy + APK
-1. Deploy to Render/Railway as a Node web service from this repo: build `npm run setup`, start `npm start`.
-   Set `JWT_SECRET`, plus the Razorpay and Cloudinary variables if you have them.
-   Free tiers sleep when idle: open the URL a few minutes before a demo. Without Cloudinary, uploads and the
-   database can be wiped on redeploy.
+1. Create a free Postgres database (Neon) and copy its connection string.
+   Deploy to Render as a Node web service from this repo: build `npm run setup`, start `npm start`.
+   Set `NODE_VERSION=22`, `DATABASE_URL`, `JWT_SECRET`, plus the Razorpay and Cloudinary variables if you have them.
+   Users, bids, orders and posts live in Postgres and survive restarts and redeploys. Photos/videos survive only
+   with Cloudinary (Render's free disk is wiped on restart). The free web service sleeps when idle: a free uptime
+   monitor pinging `/api/health` every 5 minutes keeps it awake. Check `/api/health`: it should say `"db":"postgres"`.
+   The first run creates the tables and the demo data automatically.
+   To reset the hosted demo data: `DATABASE_URL=... npm run seed -- --force` (this wipes that database).
 2. On GitHub add an Actions variable `API_URL` = your https URL, then run the **Build Android APK** workflow.
    Download `app-debug.apk` from the run's artifacts. Android will ask to allow installs from this source.

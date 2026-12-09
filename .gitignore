@@ -1,8 +1,7 @@
 node_modules/
 dist/
+pgdata/
 *.db
-*.db-wal
-*.db-shm
 .env
 frontend/android/
 uploads/

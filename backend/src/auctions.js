@@ -1,6 +1,7 @@
 import { db, tx } from './db.js';
 
 export const SNIPE_MS = 10_000; // a valid bid with <= 10s left resets the clock to 10s
+export const MAX_BID = 100_000_000; // keeps amounts inside a Postgres INTEGER
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -11,6 +12,13 @@ export class HttpError extends Error {
 
 export const paddle = (id) => '#' + String(id).padStart(3, '0');
 
+// Turn a URL/path/socket id into a safe positive integer, or answer 404 (never a database error).
+export function toId(v) {
+  const n = Number(v);
+  if (!Number.isSafeInteger(n) || n < 1 || n > 2_147_483_647) throw new HttpError(404, 'Not found');
+  return n;
+}
+
 const SELECT = `
   SELECT a.*, s.username AS seller_name, h.username AS top_bidder,
          (SELECT COUNT(*) FROM bids b WHERE b.auction_id = a.id) AS bid_count
@@ -18,81 +26,75 @@ const SELECT = `
   JOIN users s ON s.id = a.seller_id
   LEFT JOIN users h ON h.id = a.highest_bidder_id`;
 
-export const getAuction = (id) => db.prepare(SELECT + ' WHERE a.id = ?').get(id);
+export const getAuction = (id) => db.get(SELECT + ' WHERE a.id = ?', id);
 
 export const listAuctions = () =>
-  db.prepare(SELECT + " ORDER BY (a.status = 'active') DESC, a.created_at DESC, a.id ASC LIMIT 40").all();
+  db.all(SELECT + " ORDER BY (a.status = 'active') DESC, a.created_at DESC, a.id ASC LIMIT 40");
 
-export function recentBids(auctionId, limit = 20) {
-  return db
-    .prepare(
-      `SELECT b.id, b.amount, b.created_at AS at, b.user_id AS userId, u.username
-       FROM bids b JOIN users u ON u.id = b.user_id
-       WHERE b.auction_id = ? ORDER BY b.id DESC LIMIT ?`
-    )
-    .all(auctionId, limit)
-    .map((b) => ({ ...b, paddle: paddle(b.userId) }));
+export async function recentBids(auctionId, limit = 20) {
+  const rows = await db.all(
+    `SELECT b.id, b.amount, b.created_at AS "at", b.user_id AS "userId", u.username
+     FROM bids b JOIN users u ON u.id = b.user_id
+     WHERE b.auction_id = ? ORDER BY b.id DESC LIMIT ?`,
+    auctionId, limit
+  );
+  return rows.map((b) => ({ ...b, paddle: paddle(b.userId) }));
 }
 
-export function recentChat(auctionId, limit = 50) {
-  return db
-    .prepare(
-      `SELECT c.id, c.text, c.created_at AS at, c.user_id AS userId, u.username
-       FROM chat_messages c JOIN users u ON u.id = c.user_id
-       WHERE c.auction_id = ? ORDER BY c.id DESC LIMIT ?`
-    )
-    .all(auctionId, limit)
-    .reverse()
-    .map((m) => ({ ...m, paddle: paddle(m.userId) }));
+export async function recentChat(auctionId, limit = 50) {
+  const rows = await db.all(
+    `SELECT c.id, c.text, c.created_at AS "at", c.user_id AS "userId", u.username
+     FROM chat_messages c JOIN users u ON u.id = c.user_id
+     WHERE c.auction_id = ? ORDER BY c.id DESC LIMIT ?`,
+    auctionId, limit
+  );
+  return rows.reverse().map((m) => ({ ...m, paddle: paddle(m.userId) }));
 }
 
-export function addChat(auctionId, userId, text) {
+export async function addChat(auctionId, userId, text) {
   const at = Date.now();
-  const info = db
-    .prepare('INSERT INTO chat_messages (auction_id, user_id, text, created_at) VALUES (?,?,?,?)')
-    .run(auctionId, userId, text, at);
-  const u = db.prepare('SELECT username FROM users WHERE id = ?').get(userId);
-  return { id: Number(info.lastInsertRowid), text, at, userId, username: u.username, paddle: paddle(userId) };
+  const id = await db.insert('INSERT INTO chat_messages (auction_id, user_id, text, created_at) VALUES (?,?,?,?)', auctionId, userId, text, at);
+  const u = await db.get('SELECT username FROM users WHERE id = ?', userId);
+  return { id, text, at, userId, username: u.username, paddle: paddle(userId) };
 }
 
-function createOrder(a, userId, price) {
-  const seller = db.prepare('SELECT username FROM users WHERE id = ?').get(a.seller_id);
-  // INSERT OR IGNORE + UNIQUE(auction_id) => never two orders for one auction.
-  db.prepare(
-    `INSERT OR IGNORE INTO orders (user_id, auction_id, title, emoji, image_url, seller_name, price, status, created_at)
-     VALUES (?,?,?,?,?,?,?, 'pending_payment', ?)`
-  ).run(userId, a.id, a.title, a.emoji, a.image_url ?? null, seller.username, price, Date.now());
+// ON CONFLICT DO NOTHING + UNIQUE(auction_id) => never two orders for one auction.
+async function createOrder(t, a, userId, price) {
+  const seller = await t.get('SELECT username FROM users WHERE id = ?', a.seller_id);
+  await t.run(
+    `INSERT INTO orders (user_id, auction_id, title, emoji, image_url, seller_name, price, status, created_at)
+     VALUES (?,?,?,?,?,?,?, 'pending_payment', ?)
+     ON CONFLICT (auction_id) DO NOTHING`,
+    userId, a.id, a.title, a.emoji, a.image_url ?? null, seller.username, price, Date.now()
+  );
 }
 
-export function createAuction(sellerId, f) {
+export async function createAuction(sellerId, f) {
   const now = Date.now();
-  const info = db
-    .prepare(
-      `INSERT INTO auctions (seller_id, title, subtitle, emoji, category, item_condition, size,
-         start_price, buy_now_price, min_increment, current_bid, ends_at, status, created_at, image_url, video_url)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'active', ?, ?, ?)`
-    )
-    .run(
-      sellerId, f.title, f.subtitle ?? null, f.emoji, f.category, f.condition ?? null, f.size ?? null,
-      f.startPrice, f.buyNowPrice ?? null, f.minIncrement, f.startPrice, now + f.durationSec * 1000, now,
-      f.imageUrl ?? null, f.videoUrl ?? null
-    );
-  return Number(info.lastInsertRowid);
+  return db.insert(
+    `INSERT INTO auctions (seller_id, title, subtitle, emoji, category, item_condition, size,
+       start_price, buy_now_price, min_increment, current_bid, ends_at, status, created_at, image_url, video_url)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'active', ?, ?, ?)`,
+    sellerId, f.title, f.subtitle ?? null, f.emoji, f.category, f.condition ?? null, f.size ?? null,
+    f.startPrice, f.buyNowPrice ?? null, f.minIncrement, f.startPrice, now + f.durationSec * 1000, now,
+    f.imageUrl ?? null, f.videoUrl ?? null
+  );
 }
 
 // ---- THE important function -------------------------------------------------------------
-// Everything (read current state, validate, write bid, update auction) happens inside ONE
-// write transaction using SERVER time. Two simultaneous bids are serialised: the second one
-// sees the first one's result and is rejected if it is no longer high enough.
+// Everything (lock the auction row, validate, write bid, update auction) happens inside ONE
+// transaction using SERVER time. "FOR UPDATE" makes a second simultaneous bid wait until the
+// first commits, then it re-reads the new current_bid and is rejected if it is no longer high enough.
 export function placeBid(auctionId, userId, amount) {
-  return tx(() => {
-    const a = db.prepare('SELECT * FROM auctions WHERE id = ?').get(auctionId);
+  return tx(async (t) => {
+    const a = await t.get('SELECT * FROM auctions WHERE id = ? FOR UPDATE', auctionId);
     if (!a) throw new HttpError(404, 'Auction not found');
-    const now = Date.now();
+    const now = Date.now(); // read AFTER the lock is acquired
     if (a.status !== 'active' || now >= a.ends_at) throw new HttpError(409, 'This auction has ended');
     if (a.seller_id === userId) throw new HttpError(403, "You can't bid on your own lot");
     if (a.highest_bidder_id === userId) throw new HttpError(409, "You're already the highest bidder");
     if (!Number.isInteger(amount)) throw new HttpError(400, 'Bid must be a whole number');
+    if (amount > MAX_BID) throw new HttpError(400, 'Bid is too large');
     const min = a.current_bid + a.min_increment;
     if (amount < min) throw new HttpError(409, `Bid too low. Minimum is ₹${min.toLocaleString('en-IN')}`);
     if (a.buy_now_price && amount >= a.buy_now_price) {
@@ -100,56 +102,55 @@ export function placeBid(auctionId, userId, amount) {
     }
     const extended = a.ends_at - now <= SNIPE_MS;
     const endsAt = extended ? now + SNIPE_MS : a.ends_at;
-    db.prepare('INSERT INTO bids (auction_id, user_id, amount, created_at) VALUES (?,?,?,?)').run(
-      auctionId, userId, amount, now
-    );
-    db.prepare('UPDATE auctions SET current_bid = ?, highest_bidder_id = ?, ends_at = ? WHERE id = ?').run(
-      amount, userId, endsAt, auctionId
-    );
+    await t.run('INSERT INTO bids (auction_id, user_id, amount, created_at) VALUES (?,?,?,?)', auctionId, userId, amount, now);
+    await t.run('UPDATE auctions SET current_bid = ?, highest_bidder_id = ?, ends_at = ? WHERE id = ?', amount, userId, endsAt, auctionId);
     return { extended, bidAt: now };
   });
 }
 
 export function buyNow(auctionId, userId) {
-  return tx(() => {
-    const a = db.prepare('SELECT * FROM auctions WHERE id = ?').get(auctionId);
+  return tx(async (t) => {
+    const a = await t.get('SELECT * FROM auctions WHERE id = ? FOR UPDATE', auctionId);
     if (!a) throw new HttpError(404, 'Auction not found');
     const now = Date.now();
     if (a.status !== 'active' || now >= a.ends_at) throw new HttpError(409, 'This auction has ended');
     if (a.seller_id === userId) throw new HttpError(403, "You can't buy your own lot");
     if (!a.buy_now_price) throw new HttpError(409, 'Buy Now is not available for this lot');
-    db.prepare('INSERT INTO bids (auction_id, user_id, amount, created_at) VALUES (?,?,?,?)').run(
-      auctionId, userId, a.buy_now_price, now
+    await t.run('INSERT INTO bids (auction_id, user_id, amount, created_at) VALUES (?,?,?,?)', auctionId, userId, a.buy_now_price, now);
+    await t.run(
+      "UPDATE auctions SET status = 'ended', current_bid = ?, highest_bidder_id = ?, ends_at = ? WHERE id = ?",
+      a.buy_now_price, userId, now, auctionId
     );
-    db.prepare(
-      "UPDATE auctions SET status = 'ended', current_bid = ?, highest_bidder_id = ?, ends_at = ? WHERE id = ?"
-    ).run(a.buy_now_price, userId, now, auctionId);
-    createOrder(a, userId, a.buy_now_price);
+    await createOrder(t, a, userId, a.buy_now_price);
     return { price: a.buy_now_price };
   });
 }
 
-// Called every second by the server. Ends expired auctions and creates the winner's order.
-// Safe against double processing: status is re-checked inside the write transaction,
-// and orders.auction_id is UNIQUE.
-export function closeExpired() {
-  const due = db.prepare("SELECT id FROM auctions WHERE status = 'active' AND ends_at <= ? LIMIT 1").get(Date.now());
+// Ends expired auctions and creates the winner's order. Safe against double processing:
+// rows are locked and re-filtered inside the transaction, and orders.auction_id is UNIQUE.
+export async function closeExpired() {
+  const due = await db.get("SELECT id FROM auctions WHERE status = 'active' AND ends_at <= ? LIMIT 1", Date.now());
   if (!due) return [];
-  return tx(() => {
-    const rows = db.prepare("SELECT * FROM auctions WHERE status = 'active' AND ends_at <= ?").all(Date.now());
+  return tx(async (t) => {
+    const rows = await t.all("SELECT * FROM auctions WHERE status = 'active' AND ends_at <= ? FOR UPDATE", Date.now());
     for (const a of rows) {
-      db.prepare("UPDATE auctions SET status = 'ended' WHERE id = ? AND status = 'active'").run(a.id);
-      if (a.highest_bidder_id) createOrder(a, a.highest_bidder_id, a.current_bid);
+      await t.run("UPDATE auctions SET status = 'ended' WHERE id = ?", a.id);
+      if (a.highest_bidder_id) await createOrder(t, a, a.highest_bidder_id, a.current_bid);
     }
     return rows.map((a) => a.id);
   });
 }
 
+// When does the next active auction end? (the server sleeps until then instead of polling every second)
+export async function nextEndsAt() {
+  const r = await db.get("SELECT MIN(ends_at) AS t FROM auctions WHERE status = 'active'");
+  return r?.t ?? null;
+}
+
 export const ordersFor = (userId) =>
-  db
-    .prepare(
-      `SELECT id, auction_id AS auctionId, title, emoji, image_url AS imageUrl, seller_name AS sellerName,
-              price, status, created_at AS at
-       FROM orders WHERE user_id = ? ORDER BY id DESC`
-    )
-    .all(userId);
+  db.all(
+    `SELECT id, auction_id AS "auctionId", title, emoji, image_url AS "imageUrl", seller_name AS "sellerName",
+            price, status, created_at AS "at"
+     FROM orders WHERE user_id = ? ORDER BY id DESC`,
+    userId
+  );
