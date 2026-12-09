@@ -1,8 +1,8 @@
 # Builds a debug APK in the cloud (no Android Studio needed).
-# Setup: GitHub repo -> Settings -> Secrets and variables -> Actions -> Variables -> New variable
+# Setup: GitHub repo -> Settings -> Secrets and variables -> Actions -> Variables -> New repository variable
 #   API_URL = https://your-deployed-backend.onrender.com   (must be https, no trailing slash)
 # Run: Actions tab -> "Build Android APK" -> Run workflow. Download the APK from the run's Artifacts.
-# NOTE: written carefully but not run by the author. If it fails, paste the log of the failing step.
+# Capacitor is pinned to version 7 (needs Node 20+ and Java 21). Newer majors need newer Node.
 name: Build Android APK
 on: workflow_dispatch
 jobs:
@@ -10,24 +10,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check API_URL
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          if [[ ! "$API_URL" =~ ^https://[^/]+$ ]]; then
+            echo "::error::Set the Actions variable API_URL to your https backend URL with no trailing slash, e.g. https://bidtok-live.onrender.com"
+            exit 1
+          fi
+          echo "Building the app against $API_URL"
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - name: Build web app
         working-directory: frontend
+        env:
+          VITE_API_URL: ${{ vars.API_URL }}
         run: |
           npm install
-          VITE_API_URL="${{ vars.API_URL }}" npm run build
+          npm run build
       - name: Add Capacitor + Android
         working-directory: frontend
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm install @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
           npx cap add android
           npx cap sync android
       - name: Build debug APK
         working-directory: frontend/android
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: bidtok-debug-apk
