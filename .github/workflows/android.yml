@@ -35,6 +35,10 @@ jobs:
         run: |
           npm install @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
           npx cap add android
+          # camera + microphone for live streaming (the seller's Go live button)
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application#' "$MANIFEST"
+          grep -c 'android.permission.CAMERA' "$MANIFEST"
           # App icon + splash screen generated from frontend/assets (gavel + live signal on TikTok red)
           npm install --no-save @capacitor/assets@^4
           npx capacitor-assets generate --android --iconBackgroundColor '#FE2C55' --iconBackgroundColorDark '#FE2C55' --splashBackgroundColor '#FFFFFF' --splashBackgroundColorDark '#FFFFFF'

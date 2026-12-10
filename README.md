@@ -82,3 +82,13 @@ npm run test:hardening       # rate limits, change password, delete post, webhoo
 2. The launcher icon and splash screen are generated at build time from `frontend/assets/` (gavel + live signal).
    On GitHub add an Actions variable `API_URL` = your https URL, then run the **Build Android APK** workflow.
    Download `app-debug.apk` from the run's artifacts. Android will ask to allow installs from this source.
+
+## Live video streaming (LiveKit)
+
+The seller opens their own lot and taps **Go live (camera)**. Viewers in that room see the video, and comments float over it.
+
+1. Create a free project at https://cloud.livekit.io (no card needed).
+2. In Render, add three environment variables: `LIVEKIT_URL` (the `wss://...livekit.cloud` address), `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`. Never commit these.
+3. Redeploy, then rebuild the APK (the workflow adds the camera and microphone permissions).
+
+Without the variables the app falls back to the simulated stage. `npm run test:stream` (server started with fake `LIVEKIT_*` values) checks token permissions and the stream on/off flag. It does not test the media itself.

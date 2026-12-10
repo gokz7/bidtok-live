@@ -1,22 +1,47 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, Eye, Send } from 'lucide-react';
-import { api, getSocket, mediaUrl } from '../api.js';
+import { ChevronLeft, Eye, Send, Video, VideoOff, SwitchCamera, Volume2 } from 'lucide-react';
+import { api, getSocket, mediaUrl, getConfig } from '../api.js';
+import { useLiveStream } from '../Stream.jsx';
 import { money, clock, useNow } from '../ui.jsx';
 
 const seenIntro = new Set(); // entry animation plays once per auction per session
 
-// Shows the seller's product video (looped), else the photo, else the emoji.
-// For real live streaming, swap this component for a LiveKit/Agora player; nothing else needs to change.
-function VideoStage({ auction, live }) {
+// Stage: real live video when the host is streaming, else the product video/photo/emoji.
+// Comments float over the bottom-left like TikTok Live.
+function VideoStage({ auction, live, stream, isHost, canStream, chat, isStreaming }) {
   const video = mediaUrl(auction.videoUrl);
   const img = mediaUrl(auction.imageUrl);
+  const end = useRef(null);
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [chat]);
   return (
     <div className="stage">
-      {video ? <video className="stage-media" src={video} poster={img || undefined} autoPlay muted loop playsInline />
+      {isStreaming ? <video ref={stream.videoRef} className={'stage-media' + (isHost && stream.facing === 'user' ? ' mirror' : '')} autoPlay playsInline muted={isHost} />
+        : video ? <video className="stage-media" src={video} poster={img || undefined} autoPlay muted loop playsInline />
         : img ? <img className="stage-media" src={img} alt="" />
         : <div className="big">{auction.emoji}</div>}
       <span className={'badge' + (live ? '' : ' off')}>{live && <i className="dot" />}{live ? 'LIVE' : 'ENDED'}</span>
-      <div className="sub">{auction.subtitle || `@${auction.sellerName}`}{video || img ? '' : ' \u00b7 simulated stream'}</div>
+      {auction.subtitle && <div className="stage-cap">{auction.subtitle}</div>}
+
+      {isHost && live && canStream && (
+        <div className="stage-ctl">
+          {stream.hostLive ? (
+            <>
+              <button className="pillbtn" onClick={stream.flip} aria-label="Flip camera"><SwitchCamera size={16} /></button>
+              <button className="pillbtn red" onClick={stream.stop}><VideoOff size={16} /> End stream</button>
+            </>
+          ) : (
+            <button className="pillbtn red" disabled={stream.busy} onClick={stream.start}><Video size={16} /> {stream.busy ? 'Starting...' : 'Go live (camera)'}</button>
+          )}
+        </div>
+      )}
+      {!isHost && stream.needAudio && <button className="pillbtn unmute" onClick={stream.unmute}><Volume2 size={16} /> Tap for sound</button>}
+      {stream.err && <div className="stage-err">{stream.err}</div>}
+
+      <div className="stage-chat">
+        {chat.length === 0 && <div className="ph">{isHost ? 'Viewer comments appear here' : 'Be the first to comment'}</div>}
+        {chat.slice(-30).map((m) => (<div key={m.id}><b>@{m.username}</b>{m.text}</div>))}
+        <div ref={end} />
+      </div>
     </div>
   );
 }
@@ -34,7 +59,7 @@ export default function Room({ id, user, onBack, onPay, toast }) {
   const [pulse, setPulse] = useState(0);
   const [shake, setShake] = useState(0);
   const prevTop = useRef(null);
-  const chatEnd = useRef(null);
+  const [canStream, setCanStream] = useState(false);
   const now = useNow(250);
 
   const load = useCallback(async () => {
@@ -71,25 +96,32 @@ export default function Room({ id, user, onBack, onPay, toast }) {
       setA(auction);
     };
     const onChat = ({ auctionId, msg }) => { if (auctionId === id) setChat((c) => [...c, msg].slice(-80)); };
+    const onStream = ({ auctionId, on }) => { if (auctionId === id) setA((x) => (x ? { ...x, streaming: on } : x)); };
     const onViewers = ({ auctionId, count }) => { if (auctionId === id) setViewers(count); };
     s.on('connect', onConnect);
     s.on('bid_placed', onBid);
     s.on('auction_ended', onEnd);
     s.on('chat', onChat);
     s.on('viewer_count', onViewers);
+    s.on('stream_state', onStream);
     return () => {
       s.emit('leave_auction', id);
       s.off('connect', onConnect); s.off('bid_placed', onBid); s.off('auction_ended', onEnd);
-      s.off('chat', onChat); s.off('viewer_count', onViewers);
+      s.off('chat', onChat); s.off('viewer_count', onViewers); s.off('stream_state', onStream);
     };
   }, [id, load, user.id]);
 
-  useEffect(() => { chatEnd.current?.scrollIntoView({ block: 'end' }); }, [chat]);
+  useEffect(() => { getConfig().then((c) => setCanStream(!!c?.liveVideo)).catch(() => {}); }, []);
   useEffect(() => {
     if (!intro) return;
     const t = setTimeout(() => { seenIntro.add(id); setIntro(false); }, 1100);
     return () => clearTimeout(t);
   }, [intro, id]);
+
+  const isHostEarly = !!a && a.sellerId === user.id;
+  const stream = useLiveStream({
+    auctionId: id, isHost: isHostEarly, streaming: !!a?.streaming, ended: a?.status === 'ended', supported: canStream,
+  });
 
   if (!a) return <div className="room"><div className="empty">Loading...</div></div>;
 
@@ -162,15 +194,10 @@ export default function Room({ id, user, onBack, onPay, toast }) {
         <span className="paddle num">{user.paddle}</span>
       </div>
 
-      <VideoStage auction={a} live={live} />
+      <VideoStage auction={a} live={live} stream={stream} isHost={isHost} canStream={canStream} chat={chat} isStreaming={stream.hostLive || (!isHost && !!a.streaming && canStream)} />
 
-      <div className="chat">
-        {chat.length === 0 && <span className="muted">{isHost ? 'No messages yet. Viewers will chat here.' : 'Say hi to the host...'}</span>}
-        {chat.map((m) => (<div key={m.id}><b>@{m.username}</b>{m.text}</div>))}
-        <div ref={chatEnd} />
-      </div>
       <form className="chat-in" onSubmit={send}>
-        <input className="input" placeholder={isHost ? 'Reply to your viewers...' : 'Say something to the host...'} value={text} maxLength={200} onChange={(e) => setText(e.target.value)} />
+        <input className="input" placeholder={isHost ? 'Reply to your viewers...' : 'Add a comment...'} value={text} maxLength={200} onChange={(e) => setText(e.target.value)} />
         <button className="icon-btn" aria-label="Send"><Send size={18} /></button>
       </form>
 

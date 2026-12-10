@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
+import { AccessToken } from 'livekit-server-sdk';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 
@@ -25,6 +26,12 @@ if (!process.env.JWT_SECRET) console.warn('[warn] JWT_SECRET not set, using an i
 const CATEGORIES = ['Sneakers', 'Fashion', 'Watches', 'Collectibles', 'Tech'];
 const CLOUD = process.env.CLOUDINARY_CLOUD_NAME || '';
 const CLOUD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || '';
+// Live video (LiveKit). Without these three variables the app still works, with the old simulated stage.
+const LK_URL = process.env.LIVEKIT_URL || '';
+const LK_KEY = process.env.LIVEKIT_API_KEY || '';
+const LK_SECRET = process.env.LIVEKIT_API_SECRET || '';
+const lkEnabled = !!(LK_URL && LK_KEY && LK_SECRET);
+const streaming = new Map(); // auctionId -> socket id of the host who is streaming right now
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(here, '..', 'uploads');
@@ -86,7 +93,7 @@ function view(a) {
     minIncrement: a.min_increment, currentBid: a.current_bid, endsAt: a.ends_at, status: a.status,
     sellerId: a.seller_id, sellerName: a.seller_name, topBidder: a.top_bidder || null,
     topBidderId: a.highest_bidder_id || null, topPaddle: a.highest_bidder_id ? paddle(a.highest_bidder_id) : null,
-    bidCount: a.bid_count, viewers: viewers(a.id), imageUrl: a.image_url || null, videoUrl: a.video_url || null,
+    bidCount: a.bid_count, viewers: viewers(a.id), streaming: streaming.has(a.id), imageUrl: a.image_url || null, videoUrl: a.video_url || null,
   };
 }
 const publicUser = (u) => ({ id: u.id, username: u.username, email: u.email, role: u.role, paddle: paddle(u.id) });
@@ -179,6 +186,7 @@ app.get('/api/config', (_req, res) =>
     currency: 'INR',
     payments: razorpayEnabled() ? 'razorpay' : 'simulated',
     cloudinary: CLOUD && CLOUD_PRESET ? { cloudName: CLOUD, preset: CLOUD_PRESET } : null,
+    liveVideo: lkEnabled,
   })
 );
 
@@ -226,6 +234,18 @@ app.get('/api/auctions/:id', auth, h(async (req) => {
   return { serverNow: Date.now(), auction: view(a), bids: await recentBids(a.id), chat: await recentChat(a.id) };
 }));
 
+// Short-lived LiveKit token. Only the lot's seller may publish; everyone else can only watch.
+app.post('/api/auctions/:id/stream-token', auth, rateLimit('stream', 30, 60_000, (r) => r.user.id), h(async (req) => {
+  if (!lkEnabled) throw new HttpError(503, 'Live video is not configured on the server');
+  const a = await getAuction(toId(req.params.id));
+  if (!a) throw new HttpError(404, 'Auction not found');
+  const host = a.seller_id === req.user.id;
+  if (host && a.status !== 'active') throw new HttpError(409, 'This auction has ended');
+  const at = new AccessToken(LK_KEY, LK_SECRET, { identity: `u${req.user.id}${host ? '-host' : ''}`, name: req.user.username, ttl: '2h' });
+  at.addGrant({ room: `auction-${a.id}`, roomJoin: true, canPublish: host, canPublishData: false, canSubscribe: true });
+  return { token: await at.toJwt(), url: LK_URL, host };
+}));
+
 app.post('/api/auctions', auth, rateLimit('lot', 20, 600_000, (r) => r.user.id), h(async (req) => {
   if (req.user.role !== 'seller') throw new HttpError(403, 'Only seller accounts can go live');
   const b = req.body || {};
@@ -265,6 +285,8 @@ app.post('/api/auctions/:id/bid', auth, rateLimit('bid', 40, 60_000, (r) => r.us
 app.post('/api/auctions/:id/buy-now', auth, rateLimit('buy', 20, 60_000, (r) => r.user.id), h(async (req) => {
   const id = toId(req.params.id);
   await buyNow(id, req.user.id);
+  streaming.delete(id);
+  io.to(room(id)).emit('stream_state', { auctionId: id, on: false });
   const a = view(await getAuction(id));
   io.to(room(id)).emit('auction_ended', { auction: a, serverNow: Date.now() });
   lobbyUpdate();
@@ -378,7 +400,24 @@ io.on('connection', (socket) => {
       ack?.({ ok: false });
     }
   });
-  socket.on('disconnect', () => socket.data.rooms.forEach(emitViewers));
+  // The host tells everyone when the camera goes on/off. Only the lot's seller is believed.
+  socket.on('stream_state', async (p, ack) => {
+    try {
+      const id = toId(p?.auctionId);
+      const a = await getAuction(id);
+      if (!a || a.seller_id !== socket.data.user.id || a.status !== 'active') return ack?.({ ok: false });
+      if (p.on) streaming.set(id, socket.id); else if (streaming.get(id) === socket.id) streaming.delete(id);
+      io.to(room(id)).emit('stream_state', { auctionId: id, on: streaming.has(id) });
+      io.emit('lobby_update');
+      ack?.({ ok: true });
+    } catch { ack?.({ ok: false }); }
+  });
+  socket.on('disconnect', () => {
+    for (const [id, sid] of streaming) {
+      if (sid === socket.id) { streaming.delete(id); io.to(room(id)).emit('stream_state', { auctionId: id, on: false }); io.emit('lobby_update'); }
+    }
+    socket.data.rooms.forEach(emitViewers);
+  });
 });
 
 // Server-side auction clock. Instead of polling the database every second (which would keep a free
@@ -404,6 +443,8 @@ async function runCloser() {
   try {
     const closed = await closeExpired();
     for (const id of closed) {
+      streaming.delete(id);
+      io.to(room(id)).emit('stream_state', { auctionId: id, on: false });
       io.to(room(id)).emit('auction_ended', { auction: view(await getAuction(id)), serverNow: Date.now() });
     }
     if (closed.length) lobbyUpdate();

@@ -11,7 +11,8 @@
     "seed": "node src/seed-cli.js",
     "test:concurrency": "node test/concurrency.js",
     "test:features": "node test/features.mjs",
-    "test:hardening": "node test/hardening.mjs"
+    "test:hardening": "node test/hardening.mjs",
+    "test:stream": "node test/stream.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
@@ -19,7 +20,11 @@
     "cors": "^2.8.6",
     "express": "^4.22.3",
     "jsonwebtoken": "^9.0.3",
+    "livekit-server-sdk": "^2.20.2",
     "pg": "^8.23.1",
     "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
   }
 }

@@ -70,7 +70,7 @@ export default function Discover({ onOpen, onGoLive, user }) {
             <button key={a.id} className={'card ' + (live ? 'live' : 'done')} onClick={() => onOpen(a.id)}>
               <div className="card-media">
                 {a.imageUrl ? <img className="card-img" src={mediaUrl(a.imageUrl)} alt="" loading="lazy" /> : <span>{a.emoji}</span>}
-                <span className={'badge' + (live ? '' : ' off')}>{live && <i className="dot" />}{live ? 'LIVE' : 'ENDED'}</span>
+                <span className={'badge' + (live ? '' : ' off')}>{live && <i className="dot" />}{live ? (a.streaming ? 'STREAMING' : 'LIVE') : 'ENDED'}</span>
                 <span className="views"><Eye size={12} /> {a.viewers}</span>
                 <span className="cat-tag"><CatIcon name={a.category} size={14} /></span>
               </div>
