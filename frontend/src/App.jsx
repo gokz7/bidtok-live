@@ -14,6 +14,7 @@ export default function App() {
   const [booting, setBooting] = useState(true);
   const [tab, setTab] = useState('discover');
   const [roomId, setRoomId] = useState(null);
+  const [autoStream, setAutoStream] = useState(false);
   const [msg, setMsg] = useState('');
   const timer = useRef(null);
 
@@ -59,7 +60,7 @@ export default function App() {
           <span className="pill">{user.paddle} · @{user.username}</span>
         </div>
         {tab === 'discover' && <Discover user={user} onOpen={setRoomId} onGoLive={() => setTab('golive')} />}
-        {tab === 'golive' && <GoLive user={user} toast={toast} onCreated={(id) => { setTab('discover'); setRoomId(id); }} />}
+        {tab === 'golive' && <GoLive user={user} toast={toast} onCreated={(id, cam) => { setAutoStream(!!cam); setTab('discover'); setRoomId(id); }} />}
         {tab === 'feed' && <Feed user={user} toast={toast} onOpenRoom={setRoomId} />}
         {tab === 'orders' && <Orders toast={toast} />}
         {tab === 'profile' && <Profile user={user} onLogout={logout} />}
@@ -75,7 +76,7 @@ export default function App() {
         <NavBtn id="profile" icon={User} label="Profile" />
       </nav>
 
-      {roomId && <Room key={roomId} id={roomId} user={user} toast={toast} onBack={() => setRoomId(null)} onPay={() => { setRoomId(null); setTab('orders'); }} />}
+      {roomId && <Room key={roomId} id={roomId} user={user} toast={toast} autoStart={autoStream} onBack={() => { setRoomId(null); setAutoStream(false); }} onPay={() => { setRoomId(null); setTab('orders'); }} />}
       {msg && <div className="toast">{msg}</div>}
     </>
   );

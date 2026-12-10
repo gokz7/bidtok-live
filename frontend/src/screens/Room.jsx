@@ -46,7 +46,7 @@ function VideoStage({ auction, live, stream, isHost, canStream, chat, isStreamin
   );
 }
 
-export default function Room({ id, user, onBack, onPay, toast }) {
+export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
   const [a, setA] = useState(null);
   const [bids, setBids] = useState([]);
   const [chat, setChat] = useState([]);
@@ -122,6 +122,15 @@ export default function Room({ id, user, onBack, onPay, toast }) {
   const stream = useLiveStream({
     auctionId: id, isHost: isHostEarly, streaming: !!a?.streaming, ended: a?.status === 'ended', supported: canStream,
   });
+
+  // coming from "Go live with camera" on the listing form: start the stream once, as the room opens
+  const autoDone = useRef(false);
+  useEffect(() => {
+    if (autoStart && !autoDone.current && a && isHostEarly && canStream && a.status === 'active') {
+      autoDone.current = true;
+      stream.start();
+    }
+  }, [autoStart, a, isHostEarly, canStream, stream]);
 
   if (!a) return <div className="room"><div className="empty">Loading...</div></div>;
 

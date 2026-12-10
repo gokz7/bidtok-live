@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { api, uploadMedia } from '../api.js';
+import { useEffect, useState } from 'react';
+import { Video } from 'lucide-react';
+import { api, uploadMedia, getConfig } from '../api.js';
 import { CATEGORIES, CAT_EMOJI } from '../ui.jsx';
 import CatIcon from '../CatIcon.jsx';
 import MediaPicker from '../Media.jsx';
@@ -15,6 +16,9 @@ export default function GoLive({ user, onCreated, toast }) {
   const [photo, setPhoto] = useState(null);
   const [video, setVideo] = useState(null);
   const [busy, setBusy] = useState('');
+  const [canCam, setCanCam] = useState(false);
+  const [cam, setCam] = useState(true);
+  useEffect(() => { getConfig().then((c) => setCanCam(!!c?.liveVideo)).catch(() => {}); }, []);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   if (user.role !== 'seller') {
@@ -40,7 +44,7 @@ export default function GoLive({ user, onCreated, toast }) {
         buyNowPrice: f.buyNowPrice === '' ? null : Number(f.buyNowPrice),
         imageUrl, videoUrl,
       });
-      onCreated(r.auction.id);
+      onCreated(r.auction.id, canCam && cam);
     } catch (e2) {
       toast(e2.message);
     } finally {
@@ -62,6 +66,13 @@ export default function GoLive({ user, onCreated, toast }) {
       <MediaPicker file={photo} onChange={setPhoto} accept="image/*" label="Add photo" />
       <label className="label">Product video (optional, plays in the live room)</label>
       <MediaPicker file={video} onChange={setVideo} accept="video/mp4,video/webm,video/quicktime" label="Add video" video />
+      {canCam && (
+        <button type="button" className={'camopt' + (cam ? ' on' : '')} onClick={() => setCam(!cam)} aria-pressed={cam}>
+          <span className="camic"><Video size={20} /></span>
+          <span className="grow"><b>Go live with camera</b><span className="mini">Start streaming from your camera as soon as the auction opens</span></span>
+          <span className="tog" aria-hidden="true" />
+        </button>
+      )}
 
       <label className="label">Icon (used when there is no photo)</label>
       <div className="emoji-pick">
