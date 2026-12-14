@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight, Headphones, Settings as Gear, Wallet, Box, Truck, Star, PackageOpen, MapPin, Heart, ShoppingCart, LayoutDashboard, Store, Video, PlusSquare } from 'lucide-react';
+import { ChevronDown, ChevronRight, Headphones, Settings as Gear, Wallet, Box, Truck, Star, PackageOpen, MapPin, Heart, ShoppingCart, LayoutDashboard, Store, Video, PlusSquare, Radio } from 'lucide-react';
 import { api } from '../api.js';
 import { Avatar, Stars } from '../ui.jsx';
 import { useShop } from '../store.jsx';
@@ -71,6 +71,7 @@ export default function Profile({ user, onNav, onOpen, toast }) {
         <>
           <div className="sub-label">Seller tools</div>
           <div className="wcard" style={{ marginTop: 8 }}>
+            <Row icon={Radio} label="Go LIVE with a product" onClick={() => onNav('sell', { live: true })} />
             <Row icon={Store} label="Sell a product" onClick={() => onNav('sell')} />
             <Row icon={PlusSquare} label="Create a post" onClick={() => onNav('post')} />
             <Row icon={LayoutDashboard} label="Seller dashboard" onClick={() => onNav('dashboard')} />

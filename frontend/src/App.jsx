@@ -64,7 +64,7 @@ function Shell({ user, onLogout, toast, msg }) {
       {page?.name === 'settings' && <Settings onBack={back} onNav={nav} onLogout={onLogout} toast={toast} />}
       {page?.name === 'sell' && (
         <div className="app flush">
-          <PageHead title="Sell a product" onBack={back} />
+          <PageHead title={page.live ? 'Go LIVE' : 'Sell a product'} onBack={back} />
           <GoLive user={user} toast={toast} onCreated={(id, cam) => { setAutoStream(!!cam); back(); setRoomId(id); }} />
         </div>
       )}

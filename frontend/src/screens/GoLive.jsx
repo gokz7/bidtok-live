@@ -64,19 +64,17 @@ export default function GoLive({ user, onCreated, toast }) {
       <label className="label">Item</label>
       <input className="input" placeholder="e.g. Air Jordan 1 Chicago" value={f.title} onChange={set('title')} maxLength={80} />
       <label className="label">Stream headline (optional)</label>
-      <input className="input" placeholder="e.g. Grail Sneaker Vault - ₹1 starts!" value={f.subtitle} onChange={set('subtitle')} maxLength={80} />
+      <input className="input" placeholder={fixed ? 'e.g. Live demo and unboxing' : 'e.g. Grail Sneaker Vault - ₹1 starts!'} value={f.subtitle} onChange={set('subtitle')} maxLength={80} />
 
       <label className="label">Product photo (optional)</label>
       <MediaPicker file={photo} onChange={setPhoto} accept="image/*" label="Add photo" />
       <label className="label">Product video (optional, plays in the live room)</label>
       <MediaPicker file={video} onChange={setVideo} accept="video/mp4,video/webm,video/quicktime" label="Add video" video />
-      {canCam && (
-        <button type="button" className={'camopt' + (cam ? ' on' : '')} onClick={() => setCam(!cam)} aria-pressed={cam}>
-          <span className="camic"><Video size={20} /></span>
-          <span className="grow"><b>Go live with camera</b><span className="mini">{fixed ? 'Start streaming this product from your camera right away' : 'Start streaming from your camera as soon as the auction opens'}</span></span>
-          <span className="tog" aria-hidden="true" />
-        </button>
-      )}
+      <button type="button" className={'camopt' + (canCam && cam ? ' on' : '')} disabled={!canCam} onClick={() => setCam(!cam)} aria-pressed={canCam && cam} style={canCam ? undefined : { opacity: 0.6 }}>
+        <span className="camic"><Video size={20} /></span>
+        <span className="grow"><b>Go live with camera</b><span className="mini">{!canCam ? 'Live video is not set up on this server (LiveKit keys missing). It works on the deployed site.' : fixed ? 'Start streaming this product from your camera right away' : 'Start streaming from your camera as soon as the auction opens'}</span></span>
+        <span className="tog" aria-hidden="true" />
+      </button>
 
       <label className="label">Icon (used when there is no photo)</label>
       <div className="emoji-pick">

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Search, X, Flame, SlidersHorizontal, PackageSearch, Eye } from 'lucide-react';
+import { Search, X, Flame, SlidersHorizontal, PackageSearch, Eye, Radio } from 'lucide-react';
 import { api, getSocket, mediaUrl } from '../api.js';
-import { useNow, CATEGORIES, Sheet, Empty } from '../ui.jsx';
+import { useNow, CATEGORIES, Sheet, Empty, money } from '../ui.jsx';
 import CatIcon from '../CatIcon.jsx';
 import { ProductCard, CardSkeletons } from '../Card.jsx';
 
@@ -80,21 +80,25 @@ export default function Discover({ onOpen }) {
         ))}
       </div>
 
-      {browsing && streaming.length > 0 && (
+      {browsing && (
         <>
-          <div className="sec-title">Live now <span className="mini">{streaming.length} streaming</span></div>
-          <div className="lstrip">
-            {streaming.map((a) => (
-              <button key={a.id} className="lcard" onClick={() => onOpen(a.id)}>
-                <div className="card-media">
-                  {a.imageUrl ? <img className="card-img" src={mediaUrl(a.imageUrl)} alt="" /> : <span>{a.emoji}</span>}
-                  <span className="badge"><i className="dot" />LIVE</span>
-                  <span className="views"><Eye size={12} /> {a.viewers}</span>
-                </div>
-                <div className="card-body"><div className="card-title" style={{ minHeight: 0, fontSize: 13 }}>{a.title}</div><div className="mini">@{a.sellerName}</div></div>
-              </button>
-            ))}
-          </div>
+          <div className="sec-title"><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Radio size={18} color="var(--red)" />LIVE</span> <span className="mini">{streaming.length ? `${streaming.length} streaming now` : ''}</span></div>
+          {streaming.length === 0 ? (
+            <div className="live-empty"><b>No one is live right now</b><span>Sellers can go live with any product from Profile → Go LIVE.</span></div>
+          ) : (
+            <div className="lstrip">
+              {streaming.map((a) => (
+                <button key={a.id} className="lcard" onClick={() => onOpen(a.id)}>
+                  <div className="card-media">
+                    {a.imageUrl ? <img className="card-img" src={mediaUrl(a.imageUrl)} alt="" /> : <span>{a.emoji}</span>}
+                    <span className="badge"><i className="dot" />LIVE</span>
+                    <span className="views"><Eye size={12} /> {a.viewers}</span>
+                  </div>
+                  <div className="card-body"><div className="card-title" style={{ minHeight: 0, fontSize: 13 }}>{a.title}</div><div className="mini">@{a.sellerName} · {a.kind === 'fixed' ? money(a.currentBid) : 'Auction'}</div></div>
+                </button>
+              ))}
+            </div>
+          )}
         </>
       )}
 

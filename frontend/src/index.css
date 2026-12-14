@@ -569,3 +569,6 @@ textarea.input { min-height: 0; }
 .set-group .set-h { font-size: 13px; color: var(--muted); font-weight: 600; margin: 18px 4px 8px; }
 .set-group .wcard { margin-top: 0; }
 .set-ver { text-align: center; color: var(--muted); font-size: 13px; margin: 18px 0 8px; }
+
+.live-empty { background: #fff; border-radius: 10px; padding: 16px; display: grid; gap: 4px; font-size: 13px; color: var(--muted); margin-top: 4px; }
+.live-empty b { color: var(--text); font-size: 15px; }
