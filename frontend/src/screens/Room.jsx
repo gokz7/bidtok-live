@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, Eye, Send, Video, VideoOff, SwitchCamera, Volume2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Eye, Send, Video, VideoOff, SwitchCamera, Volume2, Heart, Share2, ShoppingBag } from 'lucide-react';
 import { api, getSocket, mediaUrl, getConfig } from '../api.js';
 import { useLiveStream } from '../Stream.jsx';
-import { money, clock, useNow } from '../ui.jsx';
+import { money, clock, useNow, Confirm, shareLot } from '../ui.jsx';
+import { useShop } from '../store.jsx';
+import ProductSheet from './ProductSheet.jsx';
 
 const seenIntro = new Set(); // entry animation plays once per auction per session
 
 // Stage: real live video when the host is streaming, else the product video/photo/emoji.
 // Comments float over the bottom-left like TikTok Live.
-function VideoStage({ auction, live, stream, isHost, canStream, chat, isStreaming }) {
+function VideoStage({ auction, live, stream, isHost, canStream, chat, isStreaming, rail }) {
   const video = mediaUrl(auction.videoUrl);
   const img = mediaUrl(auction.imageUrl);
   const end = useRef(null);
@@ -36,6 +38,7 @@ function VideoStage({ auction, live, stream, isHost, canStream, chat, isStreamin
       )}
       {!isHost && stream.needAudio && <button className="pillbtn unmute" onClick={stream.unmute}><Volume2 size={16} /> Tap for sound</button>}
       {stream.err && <div className="stage-err">{stream.err}</div>}
+      {rail}
 
       <div className="stage-chat">
         {chat.length === 0 && <div className="ph">{isHost ? 'Viewer comments appear here' : 'Be the first to comment'}</div>}
@@ -60,6 +63,9 @@ export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
   const [shake, setShake] = useState(0);
   const prevTop = useRef(null);
   const [canStream, setCanStream] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const [confirmBuy, setConfirmBuy] = useState(false);
+  const { wish, toggle } = useShop();
   const now = useNow(250);
 
   const load = useCallback(async () => {
@@ -161,12 +167,12 @@ export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
   }
 
   async function buyNow() {
-    if (!window.confirm(`Buy now for ${money(a.buyNowPrice)}? (checkout is simulated)`)) return;
+    setConfirmBuy(false);
     setBusy(true);
     try {
       const r = await api.post(`/api/auctions/${id}/buy-now`);
       setA(r.auction);
-      toast('Order placed. Pay for it in Orders.');
+      toast('Order placed. Pay for it in Orders.'); setSheet(false);
     } catch (e) {
       toast(e.message);
       load();
@@ -203,7 +209,14 @@ export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
         <span className="paddle num">{user.paddle}</span>
       </div>
 
-      <VideoStage auction={a} live={live} stream={stream} isHost={isHost} canStream={canStream} chat={chat} isStreaming={stream.hostLive || (!isHost && !!a.streaming && canStream)} />
+      <VideoStage auction={a} live={live} stream={stream} isHost={isHost} canStream={canStream} chat={chat} isStreaming={stream.hostLive || (!isHost && !!a.streaming && canStream)}
+        rail={(
+          <div className="rail">
+            {!isHost && <button className={'rail-btn' + (wish.has(a.id) ? ' on' : '')} onClick={() => toggle('wish', a.id)} aria-label="Favourite" aria-pressed={wish.has(a.id)}><span className="ri"><Heart size={22} fill={wish.has(a.id) ? 'currentColor' : 'none'} /></span>Save</button>}
+            <button className="rail-btn" onClick={() => shareLot(a, toast)} aria-label="Share"><span className="ri"><Share2 size={21} /></span>Share</button>
+            <button className="rail-btn bag" onClick={() => setSheet(true)} aria-label="View product"><span className="ri"><ShoppingBag size={21} /></span>Product</button>
+          </div>
+        )} />
 
       <form className="chat-in" onSubmit={send}>
         <input className="input" placeholder={isHost ? 'Reply to your viewers...' : 'Add a comment...'} value={text} maxLength={200} onChange={(e) => setText(e.target.value)} />
@@ -213,8 +226,8 @@ export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
       <div className="bidcard">
         <div className="bid-top">
           <div>
-            <div className="bid-title">{a.title}</div>
-            <div className="mini" style={{ marginTop: 4 }}>{[a.condition, a.size].filter(Boolean).join(' · ') || a.category}</div>
+            <button className="bid-title" onClick={() => setSheet(true)}>{a.title}</button>
+            <button className="bid-link" onClick={() => setSheet(true)}>{[a.condition, a.size].filter(Boolean).join(' · ') || a.category} · View details<ChevronRight size={14} /></button>
           </div>
           <div className={'timer num' + (live && left <= 10000 ? ' hot' : '')}>{ended ? 'Ended' : closing ? '...' : clock(left)}</div>
         </div>
@@ -249,7 +262,7 @@ export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
               ))}
             </div>
             <div className="bid-actions">
-              {canBuyNow ? <button className="btn btn-ghost" disabled={busy} onClick={buyNow}>Buy Now {money(a.buyNowPrice)}</button> : <span />}
+              {canBuyNow ? <button className="btn btn-ghost" disabled={busy} onClick={() => setConfirmBuy(true)}>Buy Now {money(a.buyNowPrice)}</button> : <span />}
               <button className="btn btn-accent" disabled={busy || !live || iWin} onClick={bid}>
                 {iWin ? 'You lead' : `Bid ${money(amount)}`}
               </button>
@@ -257,6 +270,8 @@ export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
           </>
         )}
       </div>
+      {sheet && <ProductSheet a={a} user={user} live={live} canBuyNow={!!canBuyNow && !busy} onBuyNow={() => setConfirmBuy(true)} onClose={() => setSheet(false)} toast={toast} />}
+      {confirmBuy && <Confirm title="Buy now?" text={`You will buy this for ${money(a.buyNowPrice)}. Pay for it next in Orders.`} ok="Buy now" onYes={buyNow} onNo={() => setConfirmBuy(false)} />}
     </div>
   );
 }

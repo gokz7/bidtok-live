@@ -1,4 +1,8 @@
-export const money = (n) => '\u20b9' + Number(n).toLocaleString('en-IN');
+import { useEffect, useState } from 'react';
+import { ChevronLeft, Star, X } from 'lucide-react';
+import { api, SITE_URL } from './api.js';
+
+export const money = (n) => '₹' + Number(n).toLocaleString('en-IN');
 
 export function clock(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -6,11 +10,19 @@ export function clock(ms) {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
+export function ago(ms) {
+  const s = Math.max(1, Math.round((Date.now() - ms) / 1000));
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  if (s < 86400 * 7) return `${Math.floor(s / 86400)}d ago`;
+  return new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
+
 export const CATEGORIES = ['Sneakers', 'Fashion', 'Watches', 'Collectibles', 'Tech'];
-export const CAT_EMOJI = { Sneakers: '\u{1F45F}', Fashion: '\u{1F9E5}', Watches: '\u231A', Collectibles: '\u{1F409}', Tech: '\u{1F3AE}' };
+export const CAT_EMOJI = { Sneakers: '\u{1F45F}', Fashion: '\u{1F9E5}', Watches: '⌚', Collectibles: '\u{1F409}', Tech: '\u{1F3AE}' };
 
 // Re-render every `ms` so countdowns tick. Returns Date.now().
-import { useEffect, useState } from 'react';
 export function useNow(ms = 250) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -19,3 +31,90 @@ export function useNow(ms = 250) {
   }, [ms]);
   return now;
 }
+
+export function Stars({ value, size = 14 }) {
+  return (
+    <span className="stars" aria-label={`${value} out of 5`}>
+      {[1, 2, 3, 4, 5].map((i) => <Star key={i} size={size} fill="currentColor" strokeWidth={0} className={i <= Math.round(value) ? '' : 'off'} />)}
+    </span>
+  );
+}
+
+export const Avatar = ({ name, red, className = '' }) => <span className={'avatar' + (red ? ' red' : '') + ' ' + className}>{(name || '?')[0].toUpperCase()}</span>;
+
+export function PageHead({ title, onBack, right }) {
+  return (
+    <div className="pagehead">
+      <button className="tb-btn" onClick={onBack} aria-label="Back"><ChevronLeft size={24} /></button>
+      <h2>{title}</h2>
+      <div>{right}</div>
+    </div>
+  );
+}
+
+export function Empty({ icon: Icon, title, text, action }) {
+  return (
+    <div className="empty">
+      <span className="ei"><Icon size={32} /></span>
+      <b>{title}</b>
+      {text && <p>{text}</p>}
+      {action}
+    </div>
+  );
+}
+
+export function Sheet({ title, onClose, children, footer }) {
+  useEffect(() => {
+    const k = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+  return (
+    <div className="scrim" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        {title && (
+          <div className="sheet-head">
+            <h3>{title}</h3>
+            <button className="icon-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
+          </div>
+        )}
+        <div className="sheet-body">{children}</div>
+        {footer && <div className="sheet-foot">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+// Replaces window.confirm: a small in-app sheet.
+export function Confirm({ title, text, ok = 'Confirm', onYes, onNo }) {
+  return (
+    <div className="scrim" style={{ alignItems: 'center', padding: 24 }} onClick={onNo}>
+      <div className="sheet confirm" style={{ borderRadius: 14, maxWidth: 340 }} onClick={(e) => e.stopPropagation()}>
+        <h3>{title}</h3>
+        <p>{text}</p>
+        <div className="row2">
+          <button className="btn btn-ghost" onClick={onNo}>Cancel</button>
+          <button className="btn btn-accent" onClick={onYes}>{ok}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Share a lot: the phone's share sheet if there is one, otherwise copy the link.
+export async function shareLot(a, toast) {
+  const url = a.id ? `${SITE_URL}/?lot=${a.id}` : SITE_URL;
+  const data = { title: a.title, text: `${a.title} on BidTok.live`, url };
+  try {
+    if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) { await navigator.share(data); return; }
+  } catch (e) {
+    if (e?.name === 'AbortError') return;
+  }
+  try { await navigator.clipboard.writeText(url); toast('Link copied'); }
+  catch { toast(url); }
+}
+
+// Seller rating line used on cards and the product sheet
+export const Rate = ({ r, n }) => (r ? <span className="rate"><Star size={12} fill="currentColor" strokeWidth={0} />{r.toFixed(1)}{n != null && <span className="muted" style={{ fontWeight: 400 }}>({n})</span>}</span> : null);
+
+export { api };

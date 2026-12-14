@@ -12,7 +12,8 @@
     "test:concurrency": "node test/concurrency.js",
     "test:features": "node test/features.mjs",
     "test:hardening": "node test/hardening.mjs",
-    "test:stream": "node test/stream.mjs"
+    "test:stream": "node test/stream.mjs",
+    "test:shop": "node test/shop.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

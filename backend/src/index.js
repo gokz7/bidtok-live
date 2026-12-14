@@ -12,6 +12,12 @@ import bcrypt from 'bcryptjs';
 
 import { db, dbMode } from './db.js';
 import { seed } from './seed.js';
+import { sendMail, mailEnabled, resetEmail } from './mail.js';
+import { setPing } from './notify.js';
+import {
+  toggleSave, saveIds, savedLots, checkoutCart, addReview, reviewsFor, toggleHelpful,
+  sellerOrders, setShipping, notifyPaid, inbox, unreadCount, markAllRead,
+} from './shop.js';
 import {
   HttpError, paddle, getAuction, listAuctions, recentBids, recentChat, addChat,
   createAuction, placeBid, buyNow, closeExpired, nextEndsAt, ordersFor, toId,
@@ -68,6 +74,7 @@ app.post('/api/webhooks/razorpay', express.raw({ type: '*/*', limit: '200kb' }),
           "UPDATE orders SET status = 'paid', razorpay_payment_id = ?, paid_at = ? WHERE id = ? AND status = 'pending_payment'",
           String(pay.id || ''), Date.now(), o.id
         );
+        await notifyPaid(o.id);
       }
     }
     res.json({ ok: true }); // always 200 for valid signatures so Razorpay doesn't retry forever
@@ -93,7 +100,7 @@ function view(a) {
     minIncrement: a.min_increment, currentBid: a.current_bid, endsAt: a.ends_at, status: a.status,
     sellerId: a.seller_id, sellerName: a.seller_name, topBidder: a.top_bidder || null,
     topBidderId: a.highest_bidder_id || null, topPaddle: a.highest_bidder_id ? paddle(a.highest_bidder_id) : null,
-    bidCount: a.bid_count, viewers: viewers(a.id), streaming: streaming.has(a.id), imageUrl: a.image_url || null, videoUrl: a.video_url || null,
+    bidCount: a.bid_count, sellerRating: a.seller_rating ? Math.round(Number(a.seller_rating) * 10) / 10 : null, sellerReviews: Number(a.seller_reviews || 0), viewers: viewers(a.id), streaming: streaming.has(a.id), imageUrl: a.image_url || null, videoUrl: a.video_url || null,
   };
 }
 const publicUser = (u) => ({ id: u.id, username: u.username, email: u.email, role: u.role, paddle: paddle(u.id) });
@@ -134,6 +141,7 @@ const h = (fn) => async (req, res, next) => {
 const ha = h;
 
 const lobbyUpdate = () => io.emit('lobby_update', { serverNow: Date.now() });
+setPing((userId) => io.to(`u:${userId}`).emit('notif'));
 
 // ---------- media ----------
 const MEDIA = {
@@ -187,6 +195,7 @@ app.get('/api/config', (_req, res) =>
     payments: razorpayEnabled() ? 'razorpay' : 'simulated',
     cloudinary: CLOUD && CLOUD_PRESET ? { cloudName: CLOUD, preset: CLOUD_PRESET } : null,
     liveVideo: lkEnabled,
+    passwordReset: mailEnabled(),
   })
 );
 
@@ -211,8 +220,50 @@ app.post('/api/auth/register', rateLimit('register', 10, 3_600_000), h(async (re
 
 app.post('/api/auth/login', rateLimit('login', 10, 600_000, (r) => `${r.ip}|${String(r.body?.email || '').toLowerCase()}`), h(async (req) => {
   const { email, password } = req.body || {};
+  const who = String(email || '').trim();
+  const u = await db.get('SELECT * FROM users WHERE lower(email) = lower(?) OR lower(username) = lower(?)', who, who);
+  if (!u || !(await bcrypt.compare(String(password || ''), u.password_hash))) throw new HttpError(401, 'Wrong email/username or password');
+  return { token: sign(u), user: publicUser(u) };
+}));
+
+// ---- forgot password: 6-digit code by email (hashed in the database, 10 minutes, 5 tries) ----
+const resetHash = (userId, code) => crypto.createHash('sha256').update(`${userId}:${code}:${JWT_SECRET}`).digest('hex');
+const emailKey = (r) => `${r.ip}|${String(r.body?.email || '').toLowerCase()}`;
+
+app.post('/api/auth/forgot', rateLimit('forgot', 5, 3_600_000, emailKey), h(async (req) => {
+  const email = String(req.body?.email || '').trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, 'Enter a valid email');
+  if (!mailEnabled()) throw new HttpError(503, 'Password reset email is not set up on this server yet');
+  const u = await db.get('SELECT * FROM users WHERE lower(email) = lower(?)', email);
+  if (u) {
+    const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+    await db.run(
+      `INSERT INTO password_resets (user_id, code_hash, expires_at, attempts) VALUES (?,?,?,0)
+       ON CONFLICT (user_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, attempts = 0`,
+      u.id, resetHash(u.id, code), Date.now() + 600_000
+    );
+    try { await sendMail({ to: u.email, ...resetEmail(u.username, code) }); }
+    catch (e) { console.error('[mail] reset email failed:', e.message); throw new HttpError(502, "We couldn't send the email. Try again in a minute."); }
+  }
+  return { ok: true }; // same answer whether or not the account exists
+}));
+
+app.post('/api/auth/reset', rateLimit('reset', 10, 3_600_000, emailKey), h(async (req) => {
+  const { email, code, password } = req.body || {};
+  if (typeof password !== 'string' || password.length < 8 || password.length > 72) throw new HttpError(400, 'Password must be 8 to 72 characters');
+  const bad = () => new HttpError(400, 'That code is wrong or has expired');
   const u = await db.get('SELECT * FROM users WHERE lower(email) = lower(?)', String(email || ''));
-  if (!u || !(await bcrypt.compare(String(password || ''), u.password_hash))) throw new HttpError(401, 'Wrong email or password');
+  const r = u && (await db.get('SELECT * FROM password_resets WHERE user_id = ?', u.id));
+  if (!u || !r) throw bad();
+  if (r.expires_at < Date.now() || r.attempts >= 5) { await db.run('DELETE FROM password_resets WHERE user_id = ?', u.id); throw bad(); }
+  const a = Buffer.from(resetHash(u.id, String(code || '').trim()));
+  const b = Buffer.from(r.code_hash);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    await db.run('UPDATE password_resets SET attempts = attempts + 1 WHERE user_id = ?', u.id);
+    throw bad();
+  }
+  await db.run('UPDATE users SET password_hash = ? WHERE id = ?', await bcrypt.hash(password, 10), u.id);
+  await db.run('DELETE FROM password_resets WHERE user_id = ?', u.id);
   return { token: sign(u), user: publicUser(u) };
 }));
 
@@ -285,13 +336,39 @@ app.post('/api/auctions/:id/bid', auth, rateLimit('bid', 40, 60_000, (r) => r.us
 app.post('/api/auctions/:id/buy-now', auth, rateLimit('buy', 20, 60_000, (r) => r.user.id), h(async (req) => {
   const id = toId(req.params.id);
   await buyNow(id, req.user.id);
+  const a = await afterEnd(id);
+  return { auction: a, serverNow: Date.now() };
+}));
+
+// everything that must happen right after a lot is bought outright
+async function afterEnd(id) {
   streaming.delete(id);
   io.to(room(id)).emit('stream_state', { auctionId: id, on: false });
   const a = view(await getAuction(id));
   io.to(room(id)).emit('auction_ended', { auction: a, serverNow: Date.now() });
   lobbyUpdate();
-  return { auction: a, serverNow: Date.now() };
-}));
+  return a;
+}
+
+// ---------- favourites, cart, reviews, order tracking, inbox ----------
+const uid = (r) => r.user.id;
+app.get('/api/saves', auth, h((req) => saveIds(req.user.id)));
+app.get('/api/saves/:kind', auth, h(async (req) => ({ auctions: (await savedLots(req.user.id, req.params.kind)).map(view) })));
+app.post('/api/saves/:kind/:id', auth, rateLimit('save', 120, 60_000, uid), h((req) => toggleSave(req.user.id, toId(req.params.id), req.params.kind)));
+app.post('/api/cart/checkout', auth, rateLimit('checkout', 10, 60_000, uid), h((req) => checkoutCart(req.user.id, afterEnd)));
+
+app.post('/api/orders/:id/review', auth, rateLimit('review', 20, 600_000, uid), h((req) => addReview(req.user.id, toId(req.params.id), req.body?.rating, req.body?.text)));
+app.get('/api/users/:id/reviews', auth, h((req) => reviewsFor(toId(req.params.id), req.user.id)));
+app.post('/api/reviews/:id/helpful', auth, rateLimit('helpful', 60, 60_000, uid), h((req) => toggleHelpful(req.user.id, toId(req.params.id))));
+
+const sellerOnly = (req) => { if (req.user.role !== 'seller') throw new HttpError(403, 'Seller accounts only'); };
+app.get('/api/seller/orders', auth, h(async (req) => { sellerOnly(req); return { orders: await sellerOrders(req.user.id) }; }));
+app.post('/api/orders/:id/ship', auth, rateLimit('ship', 60, 60_000, uid), h((req) => { sellerOnly(req); return setShipping(req.user.id, toId(req.params.id), 'ship'); }));
+app.post('/api/orders/:id/deliver', auth, rateLimit('ship', 60, 60_000, uid), h((req) => { sellerOnly(req); return setShipping(req.user.id, toId(req.params.id), 'deliver'); }));
+
+app.get('/api/notifications', auth, h((req) => inbox(req.user.id)));
+app.get('/api/notifications/unread', auth, h(async (req) => ({ unread: await unreadCount(req.user.id) })));
+app.post('/api/notifications/read', auth, h(async (req) => { await markAllRead(req.user.id); return { ok: true }; }));
 
 // ---------- orders & payments ----------
 app.get('/api/orders', auth, h(async (req) => ({ orders: await ordersFor(req.user.id), payments: razorpayEnabled() ? 'razorpay' : 'simulated' })));
@@ -320,6 +397,7 @@ app.post('/api/orders/:id/verify', auth, h(async (req) => {
   if (!o.razorpay_order_id || o.razorpay_order_id !== rid) throw new HttpError(400, 'Payment does not match this order');
   if (!verifySignature(rid, pid, sig)) throw new HttpError(400, 'Payment signature check failed');
   await db.run("UPDATE orders SET status = 'paid', razorpay_payment_id = ?, paid_at = ? WHERE id = ? AND status = 'pending_payment'", String(pid), Date.now(), o.id);
+  await notifyPaid(o.id);
   return { ok: true, status: 'paid' };
 }));
 
@@ -329,6 +407,7 @@ app.post('/api/orders/:id/pay-simulated', auth, h(async (req) => {
   if (razorpayEnabled()) throw new HttpError(409, 'Use the real checkout');
   if (o.status !== 'pending_payment') throw new HttpError(409, 'This order is already paid');
   await db.run("UPDATE orders SET status = 'paid_simulated', paid_at = ? WHERE id = ? AND status = 'pending_payment'", Date.now(), o.id);
+  await notifyPaid(o.id);
   return { ok: true, status: 'paid_simulated' };
 }));
 
@@ -351,7 +430,8 @@ app.post('/api/users/:id/follow', auth, h((req) => toggleFollow(req.user.id, toI
 app.get('/api/users/:id', auth, h(async (req) => {
   const u = await db.get('SELECT * FROM users WHERE id = ?', toId(req.params.id));
   if (!u) throw new HttpError(404, 'User not found');
-  return { user: publicUser(u), stats: await profileStats(u.id) };
+  const f = await db.get('SELECT 1 AS x FROM follows WHERE follower_id = ? AND following_id = ?', req.user.id, u.id);
+  return { user: publicUser(u), stats: await profileStats(u.id), following: !!f };
 }));
 
 // ---------- sockets ----------
@@ -370,6 +450,7 @@ io.use(async (socket, next) => {
 const emitViewers = (id) => io.to(room(id)).emit('viewer_count', { auctionId: id, count: viewers(id) });
 
 io.on('connection', (socket) => {
+  socket.join(`u:${socket.data.user.id}`);
   socket.on('join_auction', async (id) => {
     try {
       id = toId(id);

@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/tiktok-sans": "^5.3.1",
     "livekit-client": "^2.26.3",
     "lucide-react": "^1.89.0",
     "react": "^19.3.1",

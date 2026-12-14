@@ -1,16 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Heart, MessageCircle, Send, Plus, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Heart, MessageCircle, Send, Plus, Trash2, Share2 } from 'lucide-react';
 import { api, mediaUrl, uploadMedia } from '../api.js';
-import { money } from '../ui.jsx';
+import { money, ago, shareLot } from '../ui.jsx';
 import MediaPicker from '../Media.jsx';
-
-function ago(ms) {
-  const s = Math.max(1, Math.round((Date.now() - ms) / 1000));
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  return `${Math.floor(s / 86400)}d`;
-}
 
 function Composer({ user, toast, onPosted, onClose }) {
   const [caption, setCaption] = useState('');
@@ -60,6 +52,14 @@ function PostCard({ post, onChange, onDelete, onOpenRoom, toast }) {
   const [confirmDel, setConfirmDel] = useState(false);
   const [comments, setComments] = useState(null);
   const [text, setText] = useState('');
+  const [burst, setBurst] = useState(0);
+  const last = useRef(0);
+
+  // double-tap anywhere on the post to like it, like TikTok
+  function tap() {
+    const t = Date.now();
+    if (t - last.current < 320) { last.current = 0; setBurst((n) => n + 1); if (!post.liked) like(); } else last.current = t;
+  }
 
   async function like() {
     const was = post.liked;
@@ -106,7 +106,8 @@ function PostCard({ post, onChange, onDelete, onOpenRoom, toast }) {
   const a = post.auction;
   return (
     <>
-    <article className="reel">
+    <article className="reel" onClick={tap}>
+      {burst > 0 && <Heart key={burst} className="heart-burst" size={92} fill="currentColor" strokeWidth={0} />}
       {url && post.mediaType === 'image' && <img className="reel-media" src={url} alt="" loading="lazy" />}
       {url && post.mediaType === 'video' && <video className="reel-media" src={url} autoPlay muted loop playsInline preload="metadata" onClick={(e) => (e.target.paused ? e.target.play() : e.target.pause())} />}
       {!url && <div className="reel-emoji">{a ? (a.imageUrl ? <img className="reel-media" src={mediaUrl(a.imageUrl)} alt="" /> : a.emoji) : '\u{1F6CD}'}</div>}
@@ -114,11 +115,12 @@ function PostCard({ post, onChange, onDelete, onOpenRoom, toast }) {
       <div className="reel-rail">
         <div className="reel-av">
           <span className="avatar">{post.username[0].toUpperCase()}</span>
-          {!post.isMine && <button className={'plus' + (post.following ? ' on' : '')} onClick={follow} aria-label={post.following ? 'Following' : 'Follow'}>{post.following ? '\u2713' : '+'}</button>}
+          {!post.isMine && <button className={'plus' + (post.following ? ' on' : '')} onClick={(e) => { e.stopPropagation(); follow(); }} aria-label={post.following ? 'Following' : 'Follow'}>{post.following ? '\u2713' : '+'}</button>}
         </div>
-        <button onClick={like} aria-label="Like" className={post.liked ? 'liked' : ''}><Heart size={32} fill={post.liked ? 'currentColor' : 'none'} /><span className="num">{post.likes}</span></button>
-        <button onClick={toggleComments} aria-label="Comments"><MessageCircle size={32} /><span className="num">{post.comments}</span></button>
-        {post.isMine && <button onClick={remove} aria-label="Delete post"><Trash2 size={28} /><span>{confirmDel ? 'Tap again' : 'Delete'}</span></button>}
+        <button onClick={(e) => { e.stopPropagation(); like(); }} aria-label="Like" className={post.liked ? 'liked' : ''}><Heart size={32} fill={post.liked ? 'currentColor' : 'none'} /><span className="num">{post.likes}</span></button>
+        <button onClick={(e) => { e.stopPropagation(); toggleComments(); }} aria-label="Comments"><MessageCircle size={32} /><span className="num">{post.comments}</span></button>
+        <button onClick={(e) => { e.stopPropagation(); shareLot(post.auction || { title: post.caption || 'BidTok post' }, toast); }} aria-label="Share"><Share2 size={30} /><span>Share</span></button>
+        {post.isMine && <button onClick={(e) => { e.stopPropagation(); remove(); }} aria-label="Delete post"><Trash2 size={28} /><span>{confirmDel ? 'Tap again' : 'Delete'}</span></button>}
       </div>
 
       <div className="reel-info">
@@ -126,10 +128,10 @@ function PostCard({ post, onChange, onDelete, onOpenRoom, toast }) {
         {post.caption && <div className="cap">{post.caption}</div>}
         <div className="when">{ago(post.at)}</div>
         {a && (
-          <button className="reel-prod" onClick={() => a.status === 'active' && onOpenRoom(a.id)}>
+          <button className="reel-prod" onClick={(e) => { e.stopPropagation(); onOpenRoom(a.id); }}>
             <span className="em">{a.imageUrl ? <img src={mediaUrl(a.imageUrl)} alt="" /> : a.emoji}</span>
             <span className="grow"><div className="t">{a.title}</div><div className="price num" style={{ fontSize: 15 }}>{money(a.currentBid)}</div></span>
-            {a.status === 'active' ? <span className="go-btn">Bid now</span> : <span className="mini">Ended</span>}
+            {a.status === 'active' ? <span className="go-btn">Bid now</span> : <span className="mini">View</span>}
           </button>
         )}
       </div>
@@ -168,17 +170,18 @@ export default function Feed({ user, onOpenRoom, toast }) {
 
   return (
     <>
-      <div className="row-between" style={{ marginBottom: 10 }}>
-        <div className="seg" style={{ flex: 1, marginRight: 10 }}>
-          <button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>For you</button>
+      <div className="topbar" style={{ marginBottom: 4 }}>
+        <span style={{ width: 44 }} />
+        <div className="feed-tabs" style={{ margin: 0 }}>
           <button className={tab === 'following' ? 'on' : ''} onClick={() => setTab('following')}>Following</button>
+          <button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>For you</button>
         </div>
-        <button className="icon-btn" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }} onClick={() => setComposing(true)} aria-label="New post"><Plus size={20} /></button>
+        <button className="tb-btn" onClick={() => setComposing(true)} aria-label="New post"><Plus size={26} /></button>
       </div>
 
       {composing && <Composer user={user} toast={toast} onClose={() => setComposing(false)} onPosted={(p) => { setComposing(false); setPosts((l) => [p, ...(l || [])]); }} />}
       {err && <div className="error">{err}</div>}
-      {posts && posts.length === 0 && <div className="empty">{tab === 'following' ? 'Follow sellers to see their posts here.' : 'No posts yet. Be the first!'}</div>}
+      {posts && posts.length === 0 && <div className="empty"><b>{tab === 'following' ? 'Nothing from people you follow' : 'No posts yet'}</b><p>{tab === 'following' ? 'Follow sellers to see their posts here.' : 'Be the first to post.'}</p></div>}
       {(posts || []).map((p) => <PostCard key={p.id} post={p} onChange={update} onDelete={(id) => setPosts((l) => l.filter((x) => x.id !== id))} onOpenRoom={onOpenRoom} toast={toast} />)}
     </>
   );

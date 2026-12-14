@@ -83,6 +83,14 @@ npm run test:hardening       # rate limits, change password, delete post, webhoo
    On GitHub add an Actions variable `API_URL` = your https URL, then run the **Build Android APK** workflow.
    Download `app-debug.apk` from the run's artifacts. Android will ask to allow installs from this source.
 
+## Forgot password email (Brevo)
+
+Render's free plan blocks SMTP ports, so email goes through Brevo's HTTPS API (free, 300 emails a day).
+1. Create a free account at https://www.brevo.com and verify the sender address you want to use (Senders, domains and dedicated IPs > Senders).
+2. SMTP & API > API keys > create a key.
+3. In Render add `BREVO_API_KEY` and `MAIL_FROM` (the verified address). No quotes or spaces. Optional: `MAIL_FROM_NAME`.
+4. Open `/api/config`: it should show `"passwordReset":true`. Without these two variables the Forgot password link is hidden.
+
 ## Live video streaming (LiveKit)
 
 The seller opens their own lot and taps **Go live (camera)**. Viewers in that room see the video, and comments float over it.

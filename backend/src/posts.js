@@ -1,4 +1,5 @@
 import { db, tx } from './db.js';
+import { notify } from './notify.js';
 import { HttpError, paddle } from './auctions.js';
 
 const SELECT = `
@@ -78,6 +79,8 @@ export async function addComment(me, postId, text) {
   const at = Date.now();
   const id = await db.insert('INSERT INTO post_comments (post_id, user_id, text, created_at) VALUES (?,?,?,?)', postId, me, text, at);
   const u = await db.get('SELECT username FROM users WHERE id = ?', me);
+  const owner = await db.get('SELECT user_id FROM posts WHERE id = ?', postId);
+  if (owner && owner.user_id !== me) await notify(db, owner.user_id, 'comment', `@${u.username} commented on your post: ${text.slice(0, 60)}`);
   return { id, text, at, userId: me, username: u.username };
 }
 
@@ -86,7 +89,11 @@ export async function toggleFollow(me, targetId) {
   if (!(await db.get('SELECT 1 AS x FROM users WHERE id = ?', targetId))) throw new HttpError(404, 'User not found');
   const had = await db.get('SELECT 1 AS x FROM follows WHERE follower_id = ? AND following_id = ?', me, targetId);
   if (had) await db.run('DELETE FROM follows WHERE follower_id = ? AND following_id = ?', me, targetId);
-  else await db.run('INSERT INTO follows (follower_id, following_id) VALUES (?,?) ON CONFLICT DO NOTHING', me, targetId);
+  else {
+    await db.run('INSERT INTO follows (follower_id, following_id) VALUES (?,?) ON CONFLICT DO NOTHING', me, targetId);
+    const u = await db.get('SELECT username FROM users WHERE id = ?', me);
+    await notify(db, targetId, 'follow', `@${u.username} started following you.`);
+  }
   return { following: !had };
 }
 

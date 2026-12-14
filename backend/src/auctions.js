@@ -1,4 +1,5 @@
 import { db, tx } from './db.js';
+import { notify, rupees } from './notify.js';
 
 export const SNIPE_MS = 10_000; // a valid bid with <= 10s left resets the clock to 10s
 export const MAX_BID = 100_000_000; // keeps amounts inside a Postgres INTEGER
@@ -21,7 +22,9 @@ export function toId(v) {
 
 const SELECT = `
   SELECT a.*, s.username AS seller_name, h.username AS top_bidder,
-         (SELECT COUNT(*) FROM bids b WHERE b.auction_id = a.id) AS bid_count
+         (SELECT COUNT(*) FROM bids b WHERE b.auction_id = a.id) AS bid_count,
+         (SELECT AVG(r.rating) FROM reviews r WHERE r.seller_id = a.seller_id) AS seller_rating,
+         (SELECT COUNT(*) FROM reviews r WHERE r.seller_id = a.seller_id) AS seller_reviews
   FROM auctions a
   JOIN users s ON s.id = a.seller_id
   LEFT JOIN users h ON h.id = a.highest_bidder_id`;
@@ -59,7 +62,8 @@ export async function addChat(auctionId, userId, text) {
 }
 
 // ON CONFLICT DO NOTHING + UNIQUE(auction_id) => never two orders for one auction.
-async function createOrder(t, a, userId, price) {
+async function createOrder(t, a, userId, price, how = 'won') {
+  if (await t.get('SELECT 1 AS x FROM orders WHERE auction_id = ?', a.id)) return;
   const seller = await t.get('SELECT username FROM users WHERE id = ?', a.seller_id);
   await t.run(
     `INSERT INTO orders (user_id, auction_id, title, emoji, image_url, seller_name, price, status, created_at)
@@ -67,6 +71,13 @@ async function createOrder(t, a, userId, price) {
      ON CONFLICT (auction_id) DO NOTHING`,
     userId, a.id, a.title, a.emoji, a.image_url ?? null, seller.username, price, Date.now()
   );
+  const order = await t.get('SELECT id FROM orders WHERE auction_id = ?', a.id);
+  const buyer = await t.get('SELECT username FROM users WHERE id = ?', userId);
+  const refs = { auctionId: a.id, orderId: order?.id };
+  await notify(t, userId, 'won', how === 'won'
+    ? `You won ${a.title} for ${rupees(price)}. Pay now to complete your order.`
+    : `You bought ${a.title} for ${rupees(price)}. Pay now to complete your order.`, refs);
+  await notify(t, a.seller_id, 'sold', `@${buyer.username} ${how === 'won' ? 'won' : 'bought'} ${a.title} for ${rupees(price)}.`, refs);
 }
 
 export async function createAuction(sellerId, f) {
@@ -104,6 +115,9 @@ export function placeBid(auctionId, userId, amount) {
     const endsAt = extended ? now + SNIPE_MS : a.ends_at;
     await t.run('INSERT INTO bids (auction_id, user_id, amount, created_at) VALUES (?,?,?,?)', auctionId, userId, amount, now);
     await t.run('UPDATE auctions SET current_bid = ?, highest_bidder_id = ?, ends_at = ? WHERE id = ?', amount, userId, endsAt, auctionId);
+    if (a.highest_bidder_id && a.highest_bidder_id !== userId) {
+      await notify(t, a.highest_bidder_id, 'outbid', `You were outbid on ${a.title}. The bid is now ${rupees(amount)}.`, { auctionId });
+    }
     return { extended, bidAt: now };
   });
 }
@@ -121,7 +135,7 @@ export function buyNow(auctionId, userId) {
       "UPDATE auctions SET status = 'ended', current_bid = ?, highest_bidder_id = ?, ends_at = ? WHERE id = ?",
       a.buy_now_price, userId, now, auctionId
     );
-    await createOrder(t, a, userId, a.buy_now_price);
+    await createOrder(t, a, userId, a.buy_now_price, 'bought');
     return { price: a.buy_now_price };
   });
 }
@@ -150,7 +164,9 @@ export async function nextEndsAt() {
 export const ordersFor = (userId) =>
   db.all(
     `SELECT id, auction_id AS "auctionId", title, emoji, image_url AS "imageUrl", seller_name AS "sellerName",
-            price, status, created_at AS "at"
+            price, status, created_at AS "at", paid_at AS "paidAt", shipped_at AS "shippedAt", delivered_at AS "deliveredAt",
+            (SELECT seller_id FROM auctions a WHERE a.id = orders.auction_id) AS "sellerId",
+            (SELECT r.rating FROM reviews r WHERE r.order_id = orders.id) AS rating
      FROM orders WHERE user_id = ? ORDER BY id DESC`,
     userId
   );

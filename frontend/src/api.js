@@ -6,6 +6,8 @@ const BASE = import.meta.env.VITE_API_URL || '';
 let token = null;
 try { token = localStorage.getItem('bt_token'); } catch { /* storage can be unavailable */ }
 
+// Public address of the site, used in shared links (inside the APK, location.origin is not the real website)
+export const SITE_URL = BASE || (typeof location !== 'undefined' ? location.origin : '');
 export const getToken = () => token;
 export function setToken(t) {
   token = t;

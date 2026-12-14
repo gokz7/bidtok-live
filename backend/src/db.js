@@ -191,6 +191,58 @@ CREATE TABLE IF NOT EXISTS follows (
   following_id INTEGER NOT NULL REFERENCES users(id),
   PRIMARY KEY (follower_id, following_id)
 );
+
+-- one row per (user, lot, kind): kind 'wish' = favourites heart, 'cart' = shopping cart
+CREATE TABLE IF NOT EXISTS saves (
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  auction_id INTEGER NOT NULL REFERENCES auctions(id),
+  kind TEXT NOT NULL CHECK (kind IN ('wish','cart')),
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (user_id, auction_id, kind)
+);
+
+-- UNIQUE(order_id): one review per order, and only the buyer of that order can write it.
+CREATE TABLE IF NOT EXISTS reviews (
+  id SERIAL PRIMARY KEY,
+  order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id),
+  auction_id INTEGER NOT NULL REFERENCES auctions(id),
+  seller_id INTEGER NOT NULL REFERENCES users(id),
+  buyer_id INTEGER NOT NULL REFERENCES users(id),
+  rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  text TEXT NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reviews_seller ON reviews(seller_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS review_helpful (
+  review_id INTEGER NOT NULL REFERENCES reviews(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  PRIMARY KEY (review_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  type TEXT NOT NULL,
+  text TEXT NOT NULL,
+  auction_id INTEGER,
+  order_id INTEGER,
+  created_at BIGINT NOT NULL,
+  read_at BIGINT
+);
+CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, id DESC);
+
+-- Password reset: only a hash of the 6-digit code is stored; it expires and allows a few tries.
+CREATE TABLE IF NOT EXISTS password_resets (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  code_hash TEXT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0
+);
+
+-- order tracking (works on databases created before this version too)
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipped_at BIGINT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivered_at BIGINT;
 `;
 
 // Create tables on startup (safe to run every time).

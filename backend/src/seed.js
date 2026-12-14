@@ -23,6 +23,16 @@ const LOTS = [
   ['timepieces@demo.com', 'Seiko 5 Sports SRPD Automatic', 'Pre-owned Watch Vault \u231A Box and papers', '\u231A', 'Watches', 'Pre-owned', '40mm', 8500, 14500, 250, 75],
 ];
 
+// Past sales with delivered orders and reviews, so shop pages have a track record in the demo.
+// [sellerEmail, title, emoji, category, condition, size, price, buyerEmail, stars, review, daysAgo]
+const SOLD = [
+  ['seller@demo.com', 'Nike Dunk Low "Panda"', '\u{1F45F}', 'Sneakers', 'Deadstock', 'UK 8', 9200, 'buyer1@demo.com', 5, 'Arrived in two days, box perfect, exactly as described. Would buy again.', 6],
+  ['seller@demo.com', 'Yeezy Slide Bone', '\u{1F45F}', 'Sneakers', 'New', 'UK 9', 6400, 'buyer2@demo.com', 4, 'Great pair and well packed. Shipping took a day longer than I hoped.', 11],
+  ['pokepulls@demo.com', 'Pikachu VMAX PSA 10', '\u{1F409}', 'Collectibles', 'PSA 10', null, 21500, 'buyer1@demo.com', 5, 'Slab is flawless and the seller was great to talk to during the live.', 9],
+  ['timepieces@demo.com', 'Casio Vintage A168', '\u231A', 'Watches', 'Pre-owned', '36mm', 2900, 'buyer2@demo.com', 5, 'Keeps perfect time, looks even better in person.', 4],
+  ['pixellab@demo.com', 'Retro Pocket Console V2', '\u{1F47E}', 'Tech', 'Refurbished', null, 7800, 'buyer1@demo.com', 4, 'Screen is gorgeous. Battery is okay, not amazing.', 15],
+];
+
 const POSTS = [
   [0, 'Chicago Lost & Found just landed \u{1F45F} Going live now, bidding starts at ₹15,000.'],
   [1, 'Slab pull night. PSA 9 Charizard is up next ✨'],
@@ -33,7 +43,7 @@ const POSTS = [
 
 export async function seed({ reset = false } = {}) {
   if (reset) {
-    await db.run('TRUNCATE chat_messages, orders, bids, post_comments, post_likes, posts, follows, auctions, users RESTART IDENTITY CASCADE');
+    await db.run('TRUNCATE password_resets, notifications, review_helpful, reviews, saves, chat_messages, orders, bids, post_comments, post_likes, posts, follows, auctions, users RESTART IDENTITY CASCADE');
   }
   const have = (await db.get('SELECT COUNT(*) AS n FROM users')).n;
   if (have > 0) return false;
@@ -55,6 +65,23 @@ export async function seed({ reset = false } = {}) {
           ids[email], title, subtitle, emoji, category, cond, size, start, buyNow, inc, start, now + minutes * 60_000, now - i * 1000
         )
       );
+    }
+    const DAY = 86_400_000;
+    for (const [email, title, emoji, category, cond, size, price, buyerEmail, stars, review, daysAgo] of SOLD) {
+      const sold = now - daysAgo * DAY;
+      const aid = await t.insert(
+        `INSERT INTO auctions (seller_id, title, emoji, category, item_condition, size, start_price, min_increment, current_bid,
+           highest_bidder_id, ends_at, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?, 'ended', ?)`,
+        ids[email], title, emoji, category, cond, size, Math.round(price * 0.6), 100, price, ids[buyerEmail], sold, sold - 3_600_000
+      );
+      await t.run('INSERT INTO bids (auction_id, user_id, amount, created_at) VALUES (?,?,?,?)', aid, ids[buyerEmail], price, sold - 60_000);
+      const seller = USERS.find((u) => u[1] === email)[0];
+      const oid = await t.insert(
+        `INSERT INTO orders (user_id, auction_id, title, emoji, seller_name, price, status, paid_at, shipped_at, delivered_at, created_at)
+         VALUES (?,?,?,?,?,?, 'delivered', ?,?,?,?)`,
+        ids[buyerEmail], aid, title, emoji, seller, price, sold + 3_600_000, sold + DAY, sold + 3 * DAY, sold
+      );
+      await t.run('INSERT INTO reviews (order_id, auction_id, seller_id, buyer_id, rating, text, created_at) VALUES (?,?,?,?,?,?,?)', oid, aid, ids[email], ids[buyerEmail], stars, review, sold + 3 * DAY + 3_600_000);
     }
     for (const [i, [lotIdx, caption]] of POSTS.entries()) {
       await t.run('INSERT INTO posts (user_id, caption, auction_id, created_at) VALUES (?,?,?,?)', ids[LOTS[lotIdx][0]], caption, auctionIds[lotIdx], now - (i + 1) * 60_000);
