@@ -14,15 +14,17 @@ import { db, dbMode } from './db.js';
 import { seed } from './seed.js';
 import { sendMail, mailEnabled, resetEmail } from './mail.js';
 import { setPing } from './notify.js';
+import { listAddresses, addAddress, setDefault, deleteAddress } from './addresses.js';
+import { conversations, thread, send as sendDm, dmUnread } from './messages.js';
 import {
   toggleSave, saveIds, savedLots, checkoutCart, addReview, reviewsFor, toggleHelpful,
   sellerOrders, setShipping, notifyPaid, inbox, unreadCount, markAllRead,
 } from './shop.js';
 import {
   HttpError, paddle, getAuction, listAuctions, recentBids, recentChat, addChat,
-  createAuction, placeBid, buyNow, closeExpired, nextEndsAt, ordersFor, toId,
+  createAuction, placeBid, buyNow, setStock, MAX_STOCK, closeExpired, nextEndsAt, ordersFor, toId,
 } from './auctions.js';
-import { feed, getPost, createPost, deletePost, toggleLike, listComments, addComment, toggleFollow, profileStats } from './posts.js';
+import { feed, userPosts, getPost, createPost, deletePost, toggleLike, listComments, addComment, toggleFollow, profileStats } from './posts.js';
 import { rateLimit } from './limits.js';
 import { razorpayEnabled, publicKeyId, createRazorpayOrder, verifySignature, verifyWebhook } from './payments.js';
 
@@ -100,6 +102,7 @@ function view(a) {
     minIncrement: a.min_increment, currentBid: a.current_bid, endsAt: a.ends_at, status: a.status,
     sellerId: a.seller_id, sellerName: a.seller_name, topBidder: a.top_bidder || null,
     topBidderId: a.highest_bidder_id || null, topPaddle: a.highest_bidder_id ? paddle(a.highest_bidder_id) : null,
+    kind: a.kind || 'auction', stock: a.stock ?? null,
     bidCount: a.bid_count, sellerRating: a.seller_rating ? Math.round(Number(a.seller_rating) * 10) / 10 : null, sellerReviews: Number(a.seller_reviews || 0), viewers: viewers(a.id), streaming: streaming.has(a.id), imageUrl: a.image_url || null, videoUrl: a.video_url || null,
   };
 }
@@ -277,7 +280,7 @@ app.post('/api/me/password', auth, rateLimit('pw', 5, 600_000, (r) => r.user.id)
   return { ok: true };
 }));
 
-app.get('/api/auctions', auth, h(async () => ({ serverNow: Date.now(), auctions: (await listAuctions()).map(view) })));
+app.get('/api/auctions', auth, h(async (req) => ({ serverNow: Date.now(), auctions: (await listAuctions(req.query.seller ? toId(req.query.seller) : null)).map(view) })));
 
 app.get('/api/auctions/:id', auth, h(async (req) => {
   const a = await getAuction(toId(req.params.id));
@@ -301,6 +304,21 @@ app.post('/api/auctions', auth, rateLimit('lot', 20, 600_000, (r) => r.user.id),
   if (req.user.role !== 'seller') throw new HttpError(403, 'Only seller accounts can go live');
   const b = req.body || {};
   const int = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
+  if (b.kind === 'fixed') {
+    const f = {
+      kind: 'fixed', title: String(b.title || '').trim(), subtitle: String(b.subtitle || '').trim().slice(0, 80),
+      emoji: String(b.emoji || '\u{1F4E6}').slice(0, 8), category: b.category,
+      condition: String(b.condition || '').slice(0, 30), size: String(b.size || '').slice(0, 20),
+      price: int(b.price), stock: int(b.stock), imageUrl: cleanUrl(b.imageUrl), videoUrl: cleanUrl(b.videoUrl),
+    };
+    if (f.title.length < 3 || f.title.length > 80) throw new HttpError(400, 'Title must be 3-80 characters');
+    if (!CATEGORIES.includes(f.category)) throw new HttpError(400, 'Pick a category');
+    if (!Number.isInteger(f.price) || f.price < 1 || f.price > 1_000_000) throw new HttpError(400, 'Price must be ₹1 to ₹10,00,000');
+    if (!Number.isInteger(f.stock) || f.stock < 1 || f.stock > MAX_STOCK) throw new HttpError(400, `Stock must be 1 to ${MAX_STOCK}`);
+    const id = await createAuction(req.user.id, f);
+    lobbyUpdate();
+    return { serverNow: Date.now(), auction: view(await getAuction(id)) };
+  }
   const f = {
     title: String(b.title || '').trim(), subtitle: String(b.subtitle || '').trim().slice(0, 80),
     emoji: String(b.emoji || '\u{1F4E6}').slice(0, 8), category: b.category,
@@ -335,19 +353,32 @@ app.post('/api/auctions/:id/bid', auth, rateLimit('bid', 40, 60_000, (r) => r.us
 
 app.post('/api/auctions/:id/buy-now', auth, rateLimit('buy', 20, 60_000, (r) => r.user.id), h(async (req) => {
   const id = toId(req.params.id);
-  await buyNow(id, req.user.id);
+  const r = await buyNow(id, req.user.id, req.body?.qty);
+  const a = await afterEnd(id);
+  return { auction: a, price: r.price, serverNow: Date.now() };
+}));
+
+// seller: change stock of a fixed-price product (0 = take it off sale)
+app.post('/api/auctions/:id/stock', auth, rateLimit('stock', 60, 60_000, (r) => r.user.id), h(async (req) => {
+  const id = toId(req.params.id);
+  sellerOnly(req);
+  await setStock(req.user.id, id, req.body?.stock);
   const a = await afterEnd(id);
   return { auction: a, serverNow: Date.now() };
 }));
 
 // everything that must happen right after a lot is bought outright
 async function afterEnd(id) {
-  streaming.delete(id);
-  io.to(room(id)).emit('stream_state', { auctionId: id, on: false });
-  const a = view(await getAuction(id));
-  io.to(room(id)).emit('auction_ended', { auction: a, serverNow: Date.now() });
+  const raw = await getAuction(id);
+  if (raw.status === 'ended') {
+    streaming.delete(id);
+    io.to(room(id)).emit('stream_state', { auctionId: id, on: false });
+    io.to(room(id)).emit('auction_ended', { auction: view(raw), serverNow: Date.now() });
+  } else {
+    io.to(room(id)).emit('lot_update', { auction: view(raw), serverNow: Date.now() }); // fixed product, still in stock
+  }
   lobbyUpdate();
-  return a;
+  return view(raw);
 }
 
 // ---------- favourites, cart, reviews, order tracking, inbox ----------
@@ -412,6 +443,45 @@ app.post('/api/orders/:id/pay-simulated', auth, h(async (req) => {
 }));
 
 // ---------- feed ----------
+app.get('/api/users/:id/posts', auth, h(async (req) => ({ posts: await userPosts(toId(req.params.id), req.user.id) })));
+
+// ---------- delivery addresses ----------
+app.get('/api/addresses', auth, h(async (req) => ({ addresses: await listAddresses(req.user.id) })));
+app.post('/api/addresses', auth, rateLimit('addr', 30, 600_000, (r) => r.user.id), h(async (req) => ({ address: await addAddress(req.user.id, req.body) })));
+app.post('/api/addresses/:id/default', auth, h((req) => setDefault(req.user.id, toId(req.params.id))));
+app.delete('/api/addresses/:id', auth, h((req) => deleteAddress(req.user.id, toId(req.params.id))));
+
+// ---------- direct messages ----------
+app.get('/api/dm', auth, h(async (req) => ({ conversations: await conversations(req.user.id), unread: await dmUnread(req.user.id) })));
+app.get('/api/dm/unread', auth, h(async (req) => ({ unread: await dmUnread(req.user.id) })));
+app.get('/api/dm/:id', auth, h((req) => thread(req.user.id, toId(req.params.id))));
+app.post('/api/dm/:id', auth, rateLimit('dm', 60, 60_000, (r) => r.user.id), h(async (req) => {
+  const to = toId(req.params.id);
+  const m = await sendDm(req.user.id, to, req.body?.text);
+  io.to(`u:${to}`).emit('dm', { ...m, from: req.user.username });
+  return { message: m };
+}));
+
+// ---------- seller dashboard ----------
+app.get('/api/seller/dashboard', auth, h(async (req) => {
+  sellerOnly(req);
+  const me = req.user.id;
+  const s = await db.get(
+    `SELECT
+       COALESCE(SUM(CASE WHEN o.status IN ('paid','paid_simulated','shipped','delivered') THEN o.price END), 0) AS revenue,
+       COUNT(CASE WHEN o.status IN ('paid','paid_simulated') THEN 1 END) AS to_ship,
+       COUNT(CASE WHEN o.status = 'pending_payment' THEN 1 END) AS to_pay,
+       COUNT(o.id) AS orders
+     FROM orders o JOIN auctions a ON a.id = o.auction_id WHERE a.seller_id = ?`, me);
+  const lots = (await listAuctions(me)).map(view);
+  const sold = await db.all('SELECT a.id, COALESCE(SUM(o.qty), 0) AS units FROM auctions a LEFT JOIN orders o ON o.auction_id = a.id WHERE a.seller_id = ? GROUP BY a.id', me);
+  const units = Object.fromEntries(sold.map((r) => [r.id, Number(r.units)]));
+  return {
+    stats: { revenue: Number(s.revenue), toShip: Number(s.to_ship), toPay: Number(s.to_pay), orders: Number(s.orders), active: lots.filter((a) => a.status === 'active').length },
+    products: lots.map((a) => ({ ...a, units: units[a.id] || 0 })),
+  };
+}));
+
 app.get('/api/feed', auth, h(async (req) => ({ posts: await feed(req.user.id, req.query.tab === 'following') })));
 
 app.post('/api/posts', auth, rateLimit('post', 20, 600_000, (r) => r.user.id), h(async (req) => {

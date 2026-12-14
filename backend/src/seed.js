@@ -33,6 +33,16 @@ const SOLD = [
   ['pixellab@demo.com', 'Retro Pocket Console V2', '\u{1F47E}', 'Tech', 'Refurbished', null, 7800, 'buyer1@demo.com', 4, 'Screen is gorgeous. Battery is okay, not amazing.', 15],
 ];
 
+// Fixed-price products (normal shop listings): [sellerEmail, title, subtitle, emoji, category, condition, size, price, stock]
+const FIXED = [
+  ['seller@demo.com', 'Nike Air Force 1 Low White', 'Always in stock, ships in 24h', '\u{1F45F}', 'Sneakers', 'New', 'UK 8', 7495, 12],
+  ['archive@demo.com', 'Oversized Heavyweight Hoodie Black', '420 GSM cotton, unisex fit', '\u{1F9E5}', 'Fashion', 'New', 'L', 1899, 40],
+  ['timepieces@demo.com', 'Casio F-91W Classic Digital', 'The all-time classic', '\u231A', 'Watches', 'New', null, 1295, 25],
+  ['pixellab@demo.com', 'Mechanical Keyboard 75% Hot-swap', 'Gasket mount, pre-lubed switches', '\u{1F3AE}', 'Tech', 'New', null, 5999, 8],
+  ['pokepulls@demo.com', 'Pokemon Booster Box (Sealed)', 'Factory sealed, English', '\u{1F409}', 'Collectibles', 'Sealed', null, 8999, 5],
+  ['seller@demo.com', 'Sneaker Cleaning Kit Pro', 'Brush, foam cleaner, microfibre cloth', '\u{1F45F}', 'Sneakers', 'New', null, 599, 60],
+];
+
 const POSTS = [
   [0, 'Chicago Lost & Found just landed \u{1F45F} Going live now, bidding starts at ₹15,000.'],
   [1, 'Slab pull night. PSA 9 Charizard is up next ✨'],
@@ -62,7 +72,7 @@ export async function seed({ reset = false } = {}) {
           `INSERT INTO auctions (seller_id, title, subtitle, emoji, category, item_condition, size,
              start_price, buy_now_price, min_increment, current_bid, ends_at, status, created_at)
            VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'active', ?)`,
-          ids[email], title, subtitle, emoji, category, cond, size, start, buyNow, inc, start, now + minutes * 60_000, now - i * 1000
+          ids[email], title, subtitle, emoji, category, cond, size, start, buyNow, inc, start, now + minutes * 60_000, now - 20_000 - i * 1000
         )
       );
     }
@@ -83,6 +93,16 @@ export async function seed({ reset = false } = {}) {
       );
       await t.run('INSERT INTO reviews (order_id, auction_id, seller_id, buyer_id, rating, text, created_at) VALUES (?,?,?,?,?,?,?)', oid, aid, ids[email], ids[buyerEmail], stars, review, sold + 3 * DAY + 3_600_000);
     }
+    const fixedIds = [];
+    for (const [i, [email, title, subtitle, emoji, category, cond, size, price, stock]] of FIXED.entries()) {
+      fixedIds.push(await t.insert(
+        `INSERT INTO auctions (seller_id, title, subtitle, emoji, category, item_condition, size, start_price, buy_now_price,
+           min_increment, current_bid, ends_at, status, created_at, kind, stock)
+         VALUES (?,?,?,?,?,?,?,?,?,1,?,?, 'active', ?, 'fixed', ?)`,
+        ids[email], title, subtitle, emoji, category, cond, size, price, price, price, 4_102_444_800_000, now - i * 1000, stock
+      ));
+    }
+    await t.run('INSERT INTO posts (user_id, caption, auction_id, created_at) VALUES (?,?,?,?)', ids['seller@demo.com'], 'Restocked the AF1s, size run UK 6 to 11. Tap the product to grab a pair \u{1F45F}', fixedIds[0], now - 6 * 60_000);
     for (const [i, [lotIdx, caption]] of POSTS.entries()) {
       await t.run('INSERT INTO posts (user_id, caption, auction_id, created_at) VALUES (?,?,?,?)', ids[LOTS[lotIdx][0]], caption, auctionIds[lotIdx], now - (i + 1) * 60_000);
     }

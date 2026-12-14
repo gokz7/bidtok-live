@@ -243,6 +243,43 @@ CREATE TABLE IF NOT EXISTS password_resets (
 -- order tracking (works on databases created before this version too)
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipped_at BIGINT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivered_at BIGINT;
+
+-- direct messages between two users
+CREATE TABLE IF NOT EXISTS messages (
+  id SERIAL PRIMARY KEY,
+  from_id INTEGER NOT NULL REFERENCES users(id),
+  to_id INTEGER NOT NULL REFERENCES users(id),
+  text TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  read_at BIGINT
+);
+CREATE INDEX IF NOT EXISTS idx_msg_pair ON messages(from_id, to_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_msg_to ON messages(to_id, read_at);
+
+-- delivery addresses
+CREATE TABLE IF NOT EXISTS addresses (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  line1 TEXT NOT NULL,
+  line2 TEXT,
+  city TEXT NOT NULL,
+  state TEXT NOT NULL,
+  pincode TEXT NOT NULL,
+  is_default BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_addr_user ON addresses(user_id);
+
+-- fixed-price products: kind 'fixed' has a stock count and no end time; several orders per product are allowed
+ALTER TABLE auctions ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'auction';
+ALTER TABLE auctions ADD COLUMN IF NOT EXISTS stock INTEGER;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'auction';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS qty INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_auction_id_key;
+-- an AUCTION can still only ever produce one order (even if the closer runs twice)
+CREATE UNIQUE INDEX IF NOT EXISTS orders_one_per_auction ON orders (auction_id) WHERE kind = 'auction';
 `;
 
 // Create tables on startup (safe to run every time).

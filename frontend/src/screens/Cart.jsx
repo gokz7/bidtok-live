@@ -43,7 +43,7 @@ export default function Cart({ onBack, onOpen, onOrders, toast }) {
             <button className="t" style={{ textAlign: 'left' }} onClick={() => onOpen(a.id)}>{a.title}</button>
             <div className="mini">@{a.sellerName}</div>
             <div className="acts">
-              <span><span className="price num">{money(a.buyNowPrice)}</span>{a.status !== 'active' && <span className="status" style={{ marginLeft: 8 }}>Ended</span>}</span>
+              <span><span className="price num">{money(a.buyNowPrice)}</span>{a.status !== 'active' && <span className="status" style={{ marginLeft: 8 }}>{a.kind === 'fixed' ? 'Sold out' : 'Ended'}</span>}{a.status === 'active' && a.kind === 'fixed' && a.stock <= 5 && <span className="status red" style={{ marginLeft: 8 }}>Only {a.stock} left</span>}</span>
               <button className="icon-btn" style={{ width: 34, height: 34 }} onClick={() => remove(a)} aria-label="Remove from cart"><Trash2 size={16} /></button>
             </div>
           </div>

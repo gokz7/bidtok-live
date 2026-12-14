@@ -8,7 +8,7 @@ const SELECT = `
     (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) AS comments,
     EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked,
     EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = p.user_id) AS following,
-    a.status AS a_status, a.title AS a_title, a.emoji AS a_emoji, a.current_bid AS a_bid, a.image_url AS a_image
+    a.status AS a_status, a.kind AS a_kind, a.title AS a_title, a.emoji AS a_emoji, a.current_bid AS a_bid, a.image_url AS a_image
   FROM posts p
   JOIN users u ON u.id = p.user_id
   LEFT JOIN auctions a ON a.id = p.auction_id`;
@@ -19,7 +19,7 @@ function shape(r, me) {
     caption: r.caption, mediaUrl: r.media_url, mediaType: r.media_type, at: r.created_at,
     likes: r.likes, comments: r.comments, liked: !!r.liked, following: !!r.following,
     auction: r.auction_id
-      ? { id: r.auction_id, status: r.a_status, title: r.a_title, emoji: r.a_emoji, currentBid: r.a_bid, imageUrl: r.a_image }
+      ? { id: r.auction_id, kind: r.a_kind, status: r.a_status, title: r.a_title, emoji: r.a_emoji, currentBid: r.a_bid, imageUrl: r.a_image }
       : null,
   };
 }
@@ -30,6 +30,11 @@ export async function feed(me, followingOnly) {
     : '';
   const params = followingOnly ? [me, me, me, me] : [me, me];
   const rows = await db.all(SELECT + where + ' ORDER BY p.id DESC LIMIT 40', ...params);
+  return rows.map((r) => shape(r, me));
+}
+
+export async function userPosts(userId, me) {
+  const rows = await db.all(SELECT + ' WHERE p.user_id = ? ORDER BY p.id DESC LIMIT 60', me, me, userId);
   return rows.map((r) => shape(r, me));
 }
 

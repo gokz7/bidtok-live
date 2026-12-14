@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Eye, Send, Video, VideoOff, SwitchCamera, Volume2, Heart, Share2, ShoppingBag } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Eye, Minus, Plus, Send, Video, VideoOff, SwitchCamera, Volume2, Heart, Share2, ShoppingBag } from 'lucide-react';
 import { api, getSocket, mediaUrl, getConfig } from '../api.js';
 import { useLiveStream } from '../Stream.jsx';
 import { money, clock, useNow, Confirm, shareLot } from '../ui.jsx';
@@ -21,7 +21,7 @@ function VideoStage({ auction, live, stream, isHost, canStream, chat, isStreamin
         : video ? <video className="stage-media" src={video} poster={img || undefined} autoPlay muted loop playsInline />
         : img ? <img className="stage-media" src={img} alt="" />
         : <div className="big">{auction.emoji}</div>}
-      <span className={'badge' + (live ? '' : ' off')}>{live && <i className="dot" />}{live ? 'LIVE' : 'ENDED'}</span>
+      {(auction.kind !== 'fixed' || isStreaming || !live) && <span className={'badge' + (live ? '' : ' off')}>{live && <i className="dot" />}{live ? 'LIVE' : auction.kind === 'fixed' ? 'SOLD OUT' : 'ENDED'}</span>}
       {auction.subtitle && <div className="stage-cap">{auction.subtitle}</div>}
 
       {isHost && live && canStream && (
@@ -49,7 +49,7 @@ function VideoStage({ auction, live, stream, isHost, canStream, chat, isStreamin
   );
 }
 
-export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
+export default function Room({ id, user, onBack, onPay, onSeller, onChat, toast, autoStart }) {
   const [a, setA] = useState(null);
   const [bids, setBids] = useState([]);
   const [chat, setChat] = useState([]);
@@ -65,7 +65,9 @@ export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
   const [canStream, setCanStream] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [confirmBuy, setConfirmBuy] = useState(false);
-  const { wish, toggle } = useShop();
+  const [qty, setQty] = useState(1);
+  const [stockIn, setStockIn] = useState('');
+  const { wish, cart, toggle } = useShop();
   const now = useNow(250);
 
   const load = useCallback(async () => {
@@ -96,6 +98,11 @@ export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
       setBids((b) => [bid, ...b].slice(0, 20));
       setPulse((n) => n + 1);
     };
+    const onLot = ({ auction, serverNow }) => {
+      if (auction.id !== id) return;
+      setOffset(serverNow - Date.now());
+      setA(auction);
+    };
     const onEnd = ({ auction, serverNow }) => {
       if (auction.id !== id) return;
       setOffset(serverNow - Date.now());
@@ -107,12 +114,13 @@ export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
     s.on('connect', onConnect);
     s.on('bid_placed', onBid);
     s.on('auction_ended', onEnd);
+    s.on('lot_update', onLot);
     s.on('chat', onChat);
     s.on('viewer_count', onViewers);
     s.on('stream_state', onStream);
     return () => {
       s.emit('leave_auction', id);
-      s.off('connect', onConnect); s.off('bid_placed', onBid); s.off('auction_ended', onEnd);
+      s.off('connect', onConnect); s.off('bid_placed', onBid); s.off('auction_ended', onEnd); s.off('lot_update', onLot);
       s.off('chat', onChat); s.off('viewer_count', onViewers); s.off('stream_state', onStream);
     };
   }, [id, load, user.id]);
@@ -148,7 +156,10 @@ export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
   const isHost = a.sellerId === user.id;
   const iWin = a.topBidderId === user.id;
   const amount = a.currentBid + mult * a.minIncrement;
+  const fixed = a.kind === 'fixed';
   const canBuyNow = a.buyNowPrice && live && !isHost;
+  const maxQty = fixed ? Math.min(a.stock || 1, 10) : 1;
+  const q = Math.min(qty, maxQty);
 
   async function bid() {
     setBusy(true);
@@ -170,15 +181,23 @@ export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
     setConfirmBuy(false);
     setBusy(true);
     try {
-      const r = await api.post(`/api/auctions/${id}/buy-now`);
+      const r = await api.post(`/api/auctions/${id}/buy-now`, fixed ? { qty: q } : {});
       setA(r.auction);
-      toast('Order placed. Pay for it in Orders.'); setSheet(false);
+      setSheet(false);
+      if (fixed) { toast('Order placed. Pay to complete it.'); onPay(); return; }
+      toast('Order placed. Pay for it in Orders.');
     } catch (e) {
       toast(e.message);
       load();
     } finally {
       setBusy(false);
     }
+  }
+
+  async function saveStock() {
+    setBusy(true);
+    try { const r = await api.post(`/api/auctions/${id}/stock`, { stock: Number(stockIn) }); setA(r.auction); setStockIn(''); toast(Number(stockIn) === 0 ? 'Taken off sale' : 'Stock updated'); }
+    catch (e) { toast(e.message); } finally { setBusy(false); }
   }
 
   function send(e) {
@@ -191,7 +210,7 @@ export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
 
   return (
     <div className="room">
-      {intro && (
+      {intro && !fixed && (
         <div className="intro" onClick={() => { seenIntro.add(id); setIntro(false); }}>
           <div className="mini" style={{ letterSpacing: '0.3em' }}>ENTERING AUCTION</div>
           <div className="lotno">LOT {String(a.lot).padStart(2, '0')}</div>
@@ -202,7 +221,7 @@ export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
       <div className="room-head">
         <button className="icon-btn" onClick={onBack} aria-label="Back"><ChevronLeft size={20} /></button>
         <div className="grow">
-          <div className="lot">Lot {String(a.lot).padStart(2, '0')}</div>
+          <div className="lot">{fixed ? 'Product' : `Lot ${String(a.lot).padStart(2, '0')}`}</div>
           <div className="room-title">@{a.sellerName}</div>
         </div>
         <span className="mini" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><Eye size={14} /> {viewers}</span>
@@ -223,6 +242,42 @@ export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
         <button className="icon-btn" aria-label="Send"><Send size={18} /></button>
       </form>
 
+      {fixed ? (
+        <div className="bidcard">
+          <div className="bid-top">
+            <div>
+              <button className="bid-title" onClick={() => setSheet(true)}>{a.title}</button>
+              <button className="bid-link" onClick={() => setSheet(true)}>{[a.condition, a.size].filter(Boolean).join(' · ') || a.category} · View details<ChevronRight size={14} /></button>
+            </div>
+            {live && <div className={'timer num' + (a.stock <= 5 ? ' hot' : '')} style={{ fontSize: 13 }}>{a.stock} left</div>}
+          </div>
+          <div className="bid-mid">
+            <div><div className="mini">Price</div><div className="bid-amount num">{money(a.currentBid)}</div></div>
+            {live && !isHost && (
+              <div className="qty" aria-label="Quantity">
+                <button onClick={() => setQty(Math.max(1, q - 1))} disabled={q <= 1} aria-label="Less"><Minus size={16} /></button>
+                <b className="num">{q}</b>
+                <button onClick={() => setQty(Math.min(maxQty, q + 1))} disabled={q >= maxQty} aria-label="More"><Plus size={16} /></button>
+              </div>
+            )}
+          </div>
+          {!live ? (
+            <div className="ended"><b>SOLD OUT</b>{isHost && <div className="muted" style={{ marginTop: 4 }}>Add stock below to put it back on sale.</div>}</div>
+          ) : null}
+          {isHost ? (
+            <div className="stockrow">
+              <span className="mini" style={{ flex: 1 }}>{live ? `${a.stock} in stock` : 'Out of stock'}. Set stock:</span>
+              <input className="input" inputMode="numeric" value={stockIn} placeholder={String(a.stock)} onChange={(e) => setStockIn(e.target.value.replace(/\D/g, '').slice(0, 3))} aria-label="New stock" />
+              <button className="btn btn-accent btn-sm" disabled={busy || stockIn === ''} onClick={saveStock}>Update</button>
+            </div>
+          ) : live ? (
+            <div className="bid-actions" style={{ gridTemplateColumns: '1fr 1.2fr' }}>
+              <button className="btn btn-ghost" onClick={() => toggle('cart', a.id)}>{cart.has(a.id) ? 'In cart' : 'Add to cart'}</button>
+              <button className="btn btn-accent" disabled={busy} onClick={() => setConfirmBuy(true)}>Buy now {money(a.buyNowPrice * q)}</button>
+            </div>
+          ) : null}
+        </div>
+      ) : (
       <div className="bidcard">
         <div className="bid-top">
           <div>
@@ -270,8 +325,9 @@ export default function Room({ id, user, onBack, onPay, toast, autoStart }) {
           </>
         )}
       </div>
-      {sheet && <ProductSheet a={a} user={user} live={live} canBuyNow={!!canBuyNow && !busy} onBuyNow={() => setConfirmBuy(true)} onClose={() => setSheet(false)} toast={toast} />}
-      {confirmBuy && <Confirm title="Buy now?" text={`You will buy this for ${money(a.buyNowPrice)}. Pay for it next in Orders.`} ok="Buy now" onYes={buyNow} onNo={() => setConfirmBuy(false)} />}
+      )}
+      {sheet && <ProductSheet a={a} user={user} live={live} canBuyNow={!!canBuyNow && !busy} onBuyNow={() => setConfirmBuy(true)} onClose={() => setSheet(false)} toast={toast} onSeller={onSeller} onChat={onChat} />}
+      {confirmBuy && <Confirm title="Buy now?" text={`You will buy ${q > 1 ? q + ' items' : 'this'} for ${money(a.buyNowPrice * q)}. You pay for it next.`} ok="Buy now" onYes={buyNow} onNo={() => setConfirmBuy(false)} />}
     </div>
   );
 }

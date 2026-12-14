@@ -7,7 +7,7 @@ const isPaid = (s) => ['paid', 'paid_simulated', 'shipped', 'delivered'].include
 const STATUS = {
   pending_payment: ['To pay', 'red'], paid: ['To ship', ''], paid_simulated: ['To ship', ''], shipped: ['Shipped', ''], delivered: ['Delivered', 'green'],
 };
-const TABS = [['all', 'All', () => true], ['pay', 'To pay', (o) => o.status === 'pending_payment'], ['ship', 'To ship', (o) => ['paid', 'paid_simulated'].includes(o.status)], ['sent', 'Shipped', (o) => o.status === 'shipped'], ['done', 'Delivered', (o) => o.status === 'delivered']];
+const TABS = [['all', 'All', () => true], ['pay', 'To pay', (o) => o.status === 'pending_payment'], ['ship', 'To ship', (o) => ['paid', 'paid_simulated'].includes(o.status)], ['sent', 'To receive', (o) => o.status === 'shipped'], ['rev', 'To review', (o) => o.status === 'delivered' && o.rating == null], ['done', 'Completed', (o) => o.status === 'delivered']];
 
 function Timeline({ o }) {
   const steps = [
@@ -48,9 +48,9 @@ function ReviewSheet({ o, onClose, onDone, toast }) {
   );
 }
 
-export default function Orders({ user, toast, onBack, onOpen, startSales }) {
+export default function Orders({ user, toast, onBack, onOpen, startSales, startTab }) {
   const [view, setView] = useState(startSales && user.role === 'seller' ? 'sales' : 'buy');
-  const [tab, setTab] = useState('all');
+  const [tab, setTab] = useState(startTab || 'all');
   const [orders, setOrders] = useState(null);
   const [sales, setSales] = useState(null);
   const [mode, setMode] = useState('simulated');
@@ -114,7 +114,7 @@ export default function Orders({ user, toast, onBack, onOpen, startSales }) {
         </div>
       )}
       <div className="tabs" style={{ marginTop: 6 }}>
-        {TABS.map(([k, l, f]) => { const n = k === 'pay' || k === 'ship' || k === 'sent' ? count(f) : 0; return <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{l}{n > 0 && <span className="n">{n}</span>}</button>; })}
+        {TABS.map(([k, l, f]) => { const n = k === 'pay' || k === 'ship' || k === 'sent' || k === 'rev' ? count(f) : 0; return <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{l}{n > 0 && <span className="n">{n}</span>}</button>; })}
       </div>
 
       {err && <div className="error">{err}</div>}
@@ -134,7 +134,7 @@ export default function Orders({ user, toast, onBack, onOpen, startSales }) {
               <div className="grow">
                 <button style={{ textAlign: 'left', fontWeight: 600, lineHeight: 1.3 }} onClick={() => onOpen(o.auctionId)}>{o.title}</button>
                 <div className="mini" style={{ marginTop: 3 }}>Order #{String(o.id).padStart(4, '0')} · {ago(o.at)}</div>
-                <div className="price num" style={{ marginTop: 6 }}>{money(o.price)}</div>
+                <div className="price num" style={{ marginTop: 6 }}>{money(o.price)}{o.qty > 1 && <span className="mini" style={{ marginLeft: 8, fontWeight: 600 }}>x{o.qty}</span>}</div>
               </div>
             </div>
             {open === o.id && <Timeline o={o} />}

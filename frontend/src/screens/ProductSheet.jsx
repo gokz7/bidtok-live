@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Heart, Share2, ShoppingCart, ThumbsUp, Star, Check, Plus } from 'lucide-react';
+import { Heart, Share2, ShoppingCart, ThumbsUp, Star, Check, Plus, MessageCircle } from 'lucide-react';
 import { api, mediaUrl } from '../api.js';
 import { money, ago, Sheet, Stars, Avatar, shareLot } from '../ui.jsx';
 import { useShop } from '../store.jsx';
 
-export default function ProductSheet({ a, user, live, canBuyNow, onBuyNow, onClose, toast }) {
+export default function ProductSheet({ a, user, live, canBuyNow, onBuyNow, onClose, toast, onSeller, onChat }) {
+  const fixed = a.kind === 'fixed';
   const { wish, cart, toggle } = useShop();
   const [rev, setRev] = useState(null);
   const [seller, setSeller] = useState(null);
@@ -30,7 +31,7 @@ export default function ProductSheet({ a, user, live, canBuyNow, onBuyNow, onClo
   }
 
   const photo = mediaUrl(a.imageUrl);
-  const specs = [['Category', a.category], ['Condition', a.condition], ['Size', a.size], ['Bid step', money(a.minIncrement)], ['Lot', '#' + String(a.lot).padStart(2, '0')]].filter(([, v]) => v);
+  const specs = [['Category', a.category], ['Condition', a.condition], ['Size', a.size], fixed ? ['In stock', live ? String(a.stock) : 'Sold out'] : ['Bid step', money(a.minIncrement)], fixed ? ['Delivery', 'Free'] : ['Lot', '#' + String(a.lot).padStart(2, '0')]].filter(([, v]) => v);
 
   return (
     <Sheet onClose={onClose} footer={
@@ -41,29 +42,31 @@ export default function ProductSheet({ a, user, live, canBuyNow, onBuyNow, onClo
             <button className="btn btn-outline" onClick={() => toggle('cart', a.id)}>{inCart ? <><Check size={18} /> In cart</> : <><ShoppingCart size={18} /> Add to cart</>}</button>
             <button className="btn btn-accent" disabled={!canBuyNow} onClick={onBuyNow}>Buy now</button>
           </>
-        ) : <button className="btn btn-accent" onClick={onClose}>{live ? 'Back to bidding' : 'Close'}</button>}
+        ) : <button className="btn btn-accent" onClick={onClose}>{live ? (fixed ? 'Close' : 'Back to bidding') : 'Close'}</button>}
       </>
     }>
       <div className="phero">{photo ? <img src={photo} alt="" /> : <span>{a.emoji}</span>}</div>
       <div className="pinfo">
-        <div><span className="price num">{money(a.currentBid)}</span>{a.buyNowPrice && live && <span className="was">Buy now {money(a.buyNowPrice)}</span>}</div>
+        <div><span className="price num">{money(a.currentBid)}</span>{!fixed && a.buyNowPrice && live && <span className="was">Buy now {money(a.buyNowPrice)}</span>}</div>
         <h3 className="ptitle">{a.title}</h3>
         <div className="pmeta">
-          {live ? <span className="ptag">Live auction</span> : <span className="ptag grey">Ended</span>}
-          {a.buyNowPrice && live ? <span className="ptag">Buy now available</span> : null}
-          <span className="ptag grey">{a.bidCount} bid{a.bidCount === 1 ? '' : 's'}</span>
+          {fixed ? (live ? <span className="ptag">In stock</span> : <span className="ptag grey">Sold out</span>) : live ? <span className="ptag">Live auction</span> : <span className="ptag grey">Ended</span>}
+          {fixed && live && a.stock <= 5 ? <span className="ptag">Only {a.stock} left</span> : null}
+          {!fixed && a.buyNowPrice && live ? <span className="ptag">Buy now available</span> : null}
+          {!fixed && <span className="ptag grey">{a.bidCount} bid{a.bidCount === 1 ? '' : 's'}</span>}
         </div>
       </div>
 
       <div className="sellerbar">
-        <Avatar name={a.sellerName} />
-        <div className="grow">
+        <button onClick={() => onSeller?.(a.sellerId)} aria-label="Open seller page"><Avatar name={a.sellerName} /></button>
+        <button className="grow" style={{ textAlign: 'left' }} onClick={() => onSeller?.(a.sellerId)}>
           <div className="sb-name">@{a.sellerName}</div>
           <div className="mini" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 2 }}>
             {rev?.count ? <><Star size={12} fill="var(--star)" strokeWidth={0} /><b style={{ color: 'var(--text)' }}>{rev.average.toFixed(1)}</b> ({rev.count})</> : <span>No ratings yet</span>}
             {seller && <span>· {seller.stats.followers} follower{seller.stats.followers === 1 ? '' : 's'}</span>}
           </div>
-        </div>
+        </button>
+        {!mine && <button className="icon-btn" onClick={() => onChat?.(a.sellerId, a.sellerName)} aria-label="Message seller"><MessageCircle size={18} /></button>}
         {!mine && <button className={'btn btn-sm ' + (following ? 'btn-ghost' : 'btn-accent')} onClick={follow}>{following ? 'Following' : <><Plus size={14} /> Follow</>}</button>}
       </div>
 

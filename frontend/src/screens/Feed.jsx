@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Heart, MessageCircle, Send, Plus, Trash2, Share2 } from 'lucide-react';
+import { Heart, MessageCircle, Send, Trash2, Share2, Search, ShoppingCart } from 'lucide-react';
 import { api, mediaUrl, uploadMedia } from '../api.js';
-import { money, ago, shareLot } from '../ui.jsx';
+import { money, ago, shareLot, Sheet } from '../ui.jsx';
 import MediaPicker from '../Media.jsx';
 
-function Composer({ user, toast, onPosted, onClose }) {
+export function Composer({ user, toast, onPosted, onClose }) {
   const [caption, setCaption] = useState('');
   const [file, setFile] = useState(null);
   const [lots, setLots] = useState([]);
@@ -38,7 +38,7 @@ function Composer({ user, toast, onPosted, onClose }) {
       <textarea className="input" rows={3} maxLength={300} placeholder="Write a caption..." value={caption} onChange={(e) => setCaption(e.target.value)} style={{ marginTop: 10, resize: 'none' }} />
       {lots.length > 0 && (
         <select className="input" value={lot} onChange={(e) => setLot(e.target.value)} style={{ marginTop: 10 }}>
-          <option value="">Link one of your live lots (optional)</option>
+          <option value="">Link a product or live lot (optional)</option>
           {lots.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
         </select>
       )}
@@ -131,29 +131,31 @@ function PostCard({ post, onChange, onDelete, onOpenRoom, toast }) {
           <button className="reel-prod" onClick={(e) => { e.stopPropagation(); onOpenRoom(a.id); }}>
             <span className="em">{a.imageUrl ? <img src={mediaUrl(a.imageUrl)} alt="" /> : a.emoji}</span>
             <span className="grow"><div className="t">{a.title}</div><div className="price num" style={{ fontSize: 15 }}>{money(a.currentBid)}</div></span>
-            {a.status === 'active' ? <span className="go-btn">Bid now</span> : <span className="mini">View</span>}
+            {a.status === 'active' ? <span className="go-btn">{a.kind === 'fixed' ? 'Buy now' : 'Bid now'}</span> : <span className="mini">View</span>}
           </button>
         )}
       </div>
     </article>
     {open && (
-      <div className="comments reel-comments">
-        {(comments || []).map((c) => <div key={c.id}><b>@{c.username}</b> {c.text}</div>)}
-        {comments && comments.length === 0 && <div className="muted">No comments yet.</div>}
-        <form className="chat-in" style={{ padding: '8px 0 0' }} onSubmit={send}>
-          <input className="input" placeholder="Add a comment..." value={text} maxLength={200} onChange={(e) => setText(e.target.value)} />
+      <Sheet title={`${post.comments} comment${post.comments === 1 ? '' : 's'}`} onClose={() => setOpen(false)}
+        footer={<form className="chat-in" style={{ padding: 0, width: '100%' }} onSubmit={send}>
+          <input className="input" placeholder="Add comment..." value={text} maxLength={200} onChange={(e) => setText(e.target.value)} />
           <button className="icon-btn" aria-label="Send"><Send size={18} /></button>
-        </form>
-      </div>
+        </form>}>
+        <div style={{ display: 'grid', gap: 10, fontSize: 14 }}>
+          {!comments && <div className="muted">Loading...</div>}
+          {(comments || []).map((c) => <div key={c.id}><b>@{c.username}</b> {c.text}</div>)}
+          {comments && comments.length === 0 && <div className="muted">No comments yet. Start the conversation.</div>}
+        </div>
+      </Sheet>
     )}
     </>
   );
 }
 
-export default function Feed({ user, onOpenRoom, toast }) {
+export default function Feed({ user, onOpenRoom, onNav, onSearch, toast }) {
   const [tab, setTab] = useState('all');
   const [posts, setPosts] = useState(null);
-  const [composing, setComposing] = useState(false);
   const [err, setErr] = useState('');
 
   const load = useCallback(async () => {
@@ -170,19 +172,24 @@ export default function Feed({ user, onOpenRoom, toast }) {
 
   return (
     <>
-      <div className="topbar" style={{ marginBottom: 4 }}>
-        <span style={{ width: 44 }} />
-        <div className="feed-tabs" style={{ margin: 0 }}>
+      <div className="xp-head">
+        <span className="xp-side" />
+        <div className="feed-tabs">
           <button className={tab === 'following' ? 'on' : ''} onClick={() => setTab('following')}>Following</button>
-          <button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>For you</button>
+          <button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>For You</button>
         </div>
-        <button className="tb-btn" onClick={() => setComposing(true)} aria-label="New post"><Plus size={26} /></button>
+        <div className="xp-side">
+          <button onClick={() => onNav('cart')} aria-label="Cart"><ShoppingCart size={24} /></button>
+          <button onClick={onSearch} aria-label="Search"><Search size={24} /></button>
+        </div>
       </div>
 
-      {composing && <Composer user={user} toast={toast} onClose={() => setComposing(false)} onPosted={(p) => { setComposing(false); setPosts((l) => [p, ...(l || [])]); }} />}
-      {err && <div className="error">{err}</div>}
-      {posts && posts.length === 0 && <div className="empty"><b>{tab === 'following' ? 'Nothing from people you follow' : 'No posts yet'}</b><p>{tab === 'following' ? 'Follow sellers to see their posts here.' : 'Be the first to post.'}</p></div>}
+      <div className="xp">
+      {err && <div className="xp-empty">{err}</div>}
+      {posts === null && !err && <div className="xp-empty">Loading...</div>}
+      {posts && posts.length === 0 && <div className="xp-empty"><b>{tab === 'following' ? 'Nothing from people you follow' : 'No posts yet'}</b><p>{tab === 'following' ? 'Follow sellers to see their posts here.' : 'Create the first post from your profile.'}</p></div>}
       {(posts || []).map((p) => <PostCard key={p.id} post={p} onChange={update} onDelete={(id) => setPosts((l) => l.filter((x) => x.id !== id))} onOpenRoom={onOpenRoom} toast={toast} />)}
+      </div>
     </>
   );
 }

@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Search, X, Flame, Heart, ShoppingCart, SlidersHorizontal, Zap, PackageSearch, Eye } from 'lucide-react';
+import { Search, X, Flame, SlidersHorizontal, PackageSearch, Eye } from 'lucide-react';
 import { api, getSocket, mediaUrl } from '../api.js';
 import { useNow, CATEGORIES, Sheet, Empty } from '../ui.jsx';
 import CatIcon from '../CatIcon.jsx';
 import { ProductCard, CardSkeletons } from '../Card.jsx';
-import { useShop } from '../store.jsx';
 
 const SORTS = [['rec', 'Recommended'], ['end', 'Ending soon'], ['low', 'Price: low to high'], ['high', 'Price: high to low'], ['bids', 'Most bids']];
 const EMPTY_F = { min: '', max: '', buyNow: false, streaming: false, ended: false };
 
-export default function Discover({ user, onOpen, onGoLive, onNav }) {
-  const { wish, cart } = useShop();
+export default function Discover({ onOpen }) {
   const [items, setItems] = useState(null);
   const [offset, setOffset] = useState(0);
   const [cat, setCat] = useState('All');
@@ -60,26 +58,19 @@ export default function Discover({ user, onOpen, onGoLive, onNav }) {
     return r;
   }, [items, cat, q, sort, f]);
 
-  const liveNow = (items || []).filter((a) => a.status === 'active');
-  const streaming = liveNow.filter((a) => a.streaming);
+  const streaming = (items || []).filter((a) => a.status === 'active' && a.streaming);
   const browsing = !q && cat === 'All' && sort === 'rec' && !active;
 
   return (
     <>
-      <div className="topbar">
-        <div className="brand"><span className="logo"><Zap size={18} /></span><span>BidTok<em>.live</em></span></div>
-        <div className="tb-actions">
-          <button className="tb-btn" onClick={() => onNav('saved')} aria-label="Favourites"><Heart size={24} />{wish.size > 0 && <span className="count-badge">{wish.size}</span>}</button>
-          <button className="tb-btn" onClick={() => onNav('cart')} aria-label="Cart"><ShoppingCart size={24} />{cart.size > 0 && <span className="count-badge">{cart.size}</span>}</button>
-        </div>
+      <div className="shop-top">
+        <form className="rsearch" onSubmit={(e) => { e.preventDefault(); e.target.querySelector('input').blur(); }}>
+          <Search size={20} />
+          <input placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" aria-label="Search products" />
+          {q && <button type="button" className="clear" onClick={() => setQ('')} aria-label="Clear search"><X size={18} /></button>}
+          <button className="go">Search</button>
+        </form>
       </div>
-
-      <form className="search" onSubmit={(e) => { e.preventDefault(); e.target.querySelector('input').blur(); }}>
-        <Search size={18} />
-        <input placeholder="Search products and sellers" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" />
-        {q && <button type="button" className="clear" onClick={() => setQ('')} aria-label="Clear search"><X size={18} /></button>}
-        <button className="search-go">Search</button>
-      </form>
 
       <div className="cats">
         {['All', ...CATEGORIES].map((c) => (
@@ -88,16 +79,6 @@ export default function Discover({ user, onOpen, onGoLive, onNav }) {
           </button>
         ))}
       </div>
-
-      {browsing && (
-        <div className="promo">
-          <div>
-            <b>{liveNow.length ? `${liveNow.length} live auction${liveNow.length > 1 ? 's' : ''} on now` : 'Live auction deals'}</b>
-            <span>Highest bid wins when the clock hits zero.</span>
-          </div>
-          {user.role === 'seller' && <button className="btn" onClick={onGoLive}>+ Sell</button>}
-        </div>
-      )}
 
       {browsing && streaming.length > 0 && (
         <>
@@ -157,9 +138,9 @@ function FilterSheet({ f, onApply, onClose }) {
         <input className="input" inputMode="numeric" placeholder="Max ₹" value={d.max} onChange={num('max')} aria-label="Maximum price" />
       </div>
       <div className="sec-h">Show only</div>
-      <Toggle k="buyNow" label="Buy Now available" sub="Skip the bidding and buy instantly" />
+      <Toggle k="buyNow" label="Buy now available" sub="Fixed-price products and auctions with Buy Now" />
       <Toggle k="streaming" label="Streaming live" sub="Sellers broadcasting right now" />
-      <Toggle k="ended" label="Include ended auctions" sub="Items that have already sold" />
+      <Toggle k="ended" label="Include sold out and ended" sub="Items that have sold out or ended" />
     </Sheet>
   );
 }

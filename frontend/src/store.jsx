@@ -9,23 +9,29 @@ export function ShopProvider({ toast, children }) {
   const [wish, setWish] = useState(new Set());
   const [cart, setCart] = useState(new Set());
   const [unread, setUnread] = useState(0);
+  const [dmUnread, setDmUnread] = useState(0);
 
   const refresh = useCallback(async () => {
     try {
-      const [s, u] = await Promise.all([api.get('/api/saves'), api.get('/api/notifications/unread')]);
+      const [s, u, d] = await Promise.all([api.get('/api/saves'), api.get('/api/notifications/unread'), api.get('/api/dm/unread')]);
       setWish(new Set(s.wish));
       setCart(new Set(s.cart));
       setUnread(u.unread);
+      setDmUnread(d.unread);
     } catch { /* offline: keep what we have */ }
   }, []);
 
   useEffect(() => {
     refresh();
-    const t = setInterval(() => api.get('/api/notifications/unread').then((u) => setUnread(u.unread)).catch(() => {}), 30000);
+    const ping = () => {
+      api.get('/api/notifications/unread').then((u) => setUnread(u.unread)).catch(() => {});
+      api.get('/api/dm/unread').then((d) => setDmUnread(d.unread)).catch(() => {});
+    };
+    const t = setInterval(ping, 30000);
     const s = getSocket();
-    const ping = () => api.get('/api/notifications/unread').then((u) => setUnread(u.unread)).catch(() => {});
     s?.on('notif', ping);
-    return () => { clearInterval(t); s?.off('notif', ping); };
+    s?.on('dm', ping);
+    return () => { clearInterval(t); s?.off('notif', ping); s?.off('dm', ping); };
   }, [refresh]);
 
   // optimistic toggle; rolls back (and says why) if the server refuses
@@ -45,6 +51,6 @@ export function ShopProvider({ toast, children }) {
     }
   }, [wish, cart, toast]);
 
-  const value = useMemo(() => ({ wish, cart, unread, setUnread, toggle, refresh }), [wish, cart, unread, toggle, refresh]);
+  const value = useMemo(() => ({ wish, cart, unread, setUnread, dmUnread, setDmUnread, toggle, refresh }), [wish, cart, unread, dmUnread, toggle, refresh]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -11,6 +11,10 @@ export class HttpError extends Error {
   }
 }
 
+export const FAR = 4_102_444_800_000; // year 2100: fixed-price products never expire
+export const MAX_STOCK = 999;
+export const MAX_QTY = 10;
+
 export const paddle = (id) => '#' + String(id).padStart(3, '0');
 
 // Turn a URL/path/socket id into a safe positive integer, or answer 404 (never a database error).
@@ -31,8 +35,10 @@ const SELECT = `
 
 export const getAuction = (id) => db.get(SELECT + ' WHERE a.id = ?', id);
 
-export const listAuctions = () =>
-  db.all(SELECT + " ORDER BY (a.status = 'active') DESC, a.created_at DESC, a.id ASC LIMIT 40");
+export const listAuctions = (sellerId = null) =>
+  sellerId
+    ? db.all(SELECT + " WHERE a.seller_id = ? ORDER BY (a.status = 'active') DESC, a.created_at DESC, a.id ASC LIMIT 60", sellerId)
+    : db.all(SELECT + " ORDER BY (a.status = 'active') DESC, a.created_at DESC, a.id ASC LIMIT 40");
 
 export async function recentBids(auctionId, limit = 20) {
   const rows = await db.all(
@@ -62,26 +68,39 @@ export async function addChat(auctionId, userId, text) {
 }
 
 // ON CONFLICT DO NOTHING + UNIQUE(auction_id) => never two orders for one auction.
-async function createOrder(t, a, userId, price, how = 'won') {
-  if (await t.get('SELECT 1 AS x FROM orders WHERE auction_id = ?', a.id)) return;
+async function createOrder(t, a, userId, price, how = 'won', qty = 1) {
+  const fixed = a.kind === 'fixed';
+  if (!fixed && (await t.get("SELECT 1 AS x FROM orders WHERE auction_id = ? AND kind = 'auction'", a.id))) return;
   const seller = await t.get('SELECT username FROM users WHERE id = ?', a.seller_id);
   await t.run(
-    `INSERT INTO orders (user_id, auction_id, title, emoji, image_url, seller_name, price, status, created_at)
-     VALUES (?,?,?,?,?,?,?, 'pending_payment', ?)
-     ON CONFLICT (auction_id) DO NOTHING`,
-    userId, a.id, a.title, a.emoji, a.image_url ?? null, seller.username, price, Date.now()
+    `INSERT INTO orders (user_id, auction_id, title, emoji, image_url, seller_name, price, status, created_at, kind, qty)
+     VALUES (?,?,?,?,?,?,?, 'pending_payment', ?,?,?)
+     ${fixed ? '' : 'ON CONFLICT (auction_id) WHERE kind = \'auction\' DO NOTHING'}`,
+    userId, a.id, a.title, a.emoji, a.image_url ?? null, seller.username, price, Date.now(), fixed ? 'fixed' : 'auction', qty
   );
-  const order = await t.get('SELECT id FROM orders WHERE auction_id = ?', a.id);
+  const order = fixed
+    ? await t.get('SELECT id FROM orders WHERE user_id = ? AND auction_id = ? ORDER BY id DESC LIMIT 1', userId, a.id)
+    : await t.get("SELECT id FROM orders WHERE auction_id = ? AND kind = 'auction'", a.id);
   const buyer = await t.get('SELECT username FROM users WHERE id = ?', userId);
   const refs = { auctionId: a.id, orderId: order?.id };
+  const what = qty > 1 ? `${qty} x ${a.title}` : a.title;
   await notify(t, userId, 'won', how === 'won'
-    ? `You won ${a.title} for ${rupees(price)}. Pay now to complete your order.`
-    : `You bought ${a.title} for ${rupees(price)}. Pay now to complete your order.`, refs);
-  await notify(t, a.seller_id, 'sold', `@${buyer.username} ${how === 'won' ? 'won' : 'bought'} ${a.title} for ${rupees(price)}.`, refs);
+    ? `You won ${what} for ${rupees(price)}. Pay now to complete your order.`
+    : `You bought ${what} for ${rupees(price)}. Pay now to complete your order.`, refs);
+  await notify(t, a.seller_id, 'sold', `@${buyer.username} ${how === 'won' ? 'won' : 'bought'} ${what} for ${rupees(price)}.`, refs);
 }
 
 export async function createAuction(sellerId, f) {
   const now = Date.now();
+  if (f.kind === 'fixed') {
+    return db.insert(
+      `INSERT INTO auctions (seller_id, title, subtitle, emoji, category, item_condition, size,
+         start_price, buy_now_price, min_increment, current_bid, ends_at, status, created_at, image_url, video_url, kind, stock)
+       VALUES (?,?,?,?,?,?,?,?,?,1,?,?, 'active', ?, ?, ?, 'fixed', ?)`,
+      sellerId, f.title, f.subtitle ?? null, f.emoji, f.category, f.condition ?? null, f.size ?? null,
+      f.price, f.price, f.price, FAR, now, f.imageUrl ?? null, f.videoUrl ?? null, f.stock
+    );
+  }
   return db.insert(
     `INSERT INTO auctions (seller_id, title, subtitle, emoji, category, item_condition, size,
        start_price, buy_now_price, min_increment, current_bid, ends_at, status, created_at, image_url, video_url)
@@ -100,6 +119,7 @@ export function placeBid(auctionId, userId, amount) {
   return tx(async (t) => {
     const a = await t.get('SELECT * FROM auctions WHERE id = ? FOR UPDATE', auctionId);
     if (!a) throw new HttpError(404, 'Auction not found');
+    if (a.kind === 'fixed') throw new HttpError(409, 'This is a fixed-price product. Use Buy now.');
     const now = Date.now(); // read AFTER the lock is acquired
     if (a.status !== 'active' || now >= a.ends_at) throw new HttpError(409, 'This auction has ended');
     if (a.seller_id === userId) throw new HttpError(403, "You can't bid on your own lot");
@@ -122,7 +142,43 @@ export function placeBid(auctionId, userId, amount) {
   });
 }
 
-export function buyNow(auctionId, userId) {
+// Fixed-price purchase: lock the product row, check stock, take it off the shelf, create an order.
+// Two buyers fighting for the last unit are serialised by FOR UPDATE: the second one sees stock 0.
+export function buyFixed(auctionId, userId, qty = 1) {
+  const n = Number(qty);
+  return tx(async (t) => {
+    if (!Number.isInteger(n) || n < 1 || n > MAX_QTY) throw new HttpError(400, `You can buy 1 to ${MAX_QTY} at a time`);
+    const a = await t.get('SELECT * FROM auctions WHERE id = ? FOR UPDATE', auctionId);
+    if (!a) throw new HttpError(404, 'Product not found');
+    if (a.kind !== 'fixed') throw new HttpError(409, 'This is an auction');
+    if (a.seller_id === userId) throw new HttpError(403, "You can't buy your own product");
+    if (a.status !== 'active' || a.stock < 1) throw new HttpError(409, 'Sold out');
+    if (a.stock < n) throw new HttpError(409, `Only ${a.stock} left`);
+    const left = a.stock - n;
+    await t.run("UPDATE auctions SET stock = ?, status = ? WHERE id = ?", left, left === 0 ? 'ended' : 'active', auctionId);
+    const price = a.buy_now_price * n;
+    await createOrder(t, a, userId, price, 'bought', n);
+    if (left === 0) await notify(t, a.seller_id, 'soldout', `${a.title} is sold out.`, { auctionId });
+    return { price, soldOut: left === 0 };
+  });
+}
+
+// Seller changes stock. 0 takes the product off sale; more stock puts a sold-out product back on sale.
+export async function setStock(sellerId, auctionId, stock) {
+  const n = Number(stock);
+  if (!Number.isInteger(n) || n < 0 || n > MAX_STOCK) throw new HttpError(400, `Stock must be 0 to ${MAX_STOCK}`);
+  return tx(async (t) => {
+    const a = await t.get('SELECT * FROM auctions WHERE id = ? FOR UPDATE', auctionId);
+    if (!a || a.seller_id !== sellerId) throw new HttpError(404, 'Product not found');
+    if (a.kind !== 'fixed') throw new HttpError(409, 'Only fixed-price products have stock');
+    await t.run('UPDATE auctions SET stock = ?, status = ? WHERE id = ?', n, n === 0 ? 'ended' : 'active', auctionId);
+    return { stock: n };
+  });
+}
+
+export async function buyNow(auctionId, userId, qty = 1) {
+  const kind = await db.get('SELECT kind FROM auctions WHERE id = ?', auctionId);
+  if (kind?.kind === 'fixed') return buyFixed(auctionId, userId, qty);
   return tx(async (t) => {
     const a = await t.get('SELECT * FROM auctions WHERE id = ? FOR UPDATE', auctionId);
     if (!a) throw new HttpError(404, 'Auction not found');
@@ -143,10 +199,10 @@ export function buyNow(auctionId, userId) {
 // Ends expired auctions and creates the winner's order. Safe against double processing:
 // rows are locked and re-filtered inside the transaction, and orders.auction_id is UNIQUE.
 export async function closeExpired() {
-  const due = await db.get("SELECT id FROM auctions WHERE status = 'active' AND ends_at <= ? LIMIT 1", Date.now());
+  const due = await db.get("SELECT id FROM auctions WHERE status = 'active' AND kind = 'auction' AND ends_at <= ? LIMIT 1", Date.now());
   if (!due) return [];
   return tx(async (t) => {
-    const rows = await t.all("SELECT * FROM auctions WHERE status = 'active' AND ends_at <= ? FOR UPDATE", Date.now());
+    const rows = await t.all("SELECT * FROM auctions WHERE status = 'active' AND kind = 'auction' AND ends_at <= ? FOR UPDATE", Date.now());
     for (const a of rows) {
       await t.run("UPDATE auctions SET status = 'ended' WHERE id = ?", a.id);
       if (a.highest_bidder_id) await createOrder(t, a, a.highest_bidder_id, a.current_bid);
@@ -157,14 +213,14 @@ export async function closeExpired() {
 
 // When does the next active auction end? (the server sleeps until then instead of polling every second)
 export async function nextEndsAt() {
-  const r = await db.get("SELECT MIN(ends_at) AS t FROM auctions WHERE status = 'active'");
+  const r = await db.get("SELECT MIN(ends_at) AS t FROM auctions WHERE status = 'active' AND kind = 'auction'");
   return r?.t ?? null;
 }
 
 export const ordersFor = (userId) =>
   db.all(
     `SELECT id, auction_id AS "auctionId", title, emoji, image_url AS "imageUrl", seller_name AS "sellerName",
-            price, status, created_at AS "at", paid_at AS "paidAt", shipped_at AS "shippedAt", delivered_at AS "deliveredAt",
+            price, qty, status, created_at AS "at", paid_at AS "paidAt", shipped_at AS "shippedAt", delivered_at AS "deliveredAt",
             (SELECT seller_id FROM auctions a WHERE a.id = orders.auction_id) AS "sellerId",
             (SELECT r.rating FROM reviews r WHERE r.order_id = orders.id) AS rating
      FROM orders WHERE user_id = ? ORDER BY id DESC`,

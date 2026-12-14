@@ -83,6 +83,16 @@ npm run test:hardening       # rate limits, change password, delete post, webhoo
    On GitHub add an Actions variable `API_URL` = your https URL, then run the **Build Android APK** workflow.
    Download `app-debug.apk` from the run's artifacts. Android will ask to allow installs from this source.
 
+## Products, messages and the seller dashboard
+
+- **Sell tab:** a seller chooses *Fixed price* (price + stock, no timer, buy any time, optional live camera) or *Live auction* (bidding against a countdown).
+- **Fixed-price products** can be bought in quantity, go in the cart, and sell out. The seller changes stock from the product page or the Seller dashboard (0 takes it off sale).
+- **Seller page:** tap a seller's name on a product to see their products and videos, follow them or message them.
+- **Messages:** Inbox > Messages. Live delivery over the same socket as notifications.
+- **Seller dashboard:** Profile > Seller dashboard (revenue, orders to ship, listings and stock).
+- Tests: `npm run test:shop`, `test:fixed`, `test:social` (each needs a fresh server), plus `test:features`, `test:hardening`, `test:concurrency`, `test:stream`.
+- Existing databases upgrade by themselves on startup. They do not get the demo products: list some from the Sell tab.
+
 ## Forgot password email (Brevo)
 
 Render's free plan blocks SMTP ports, so email goes through Brevo's HTTPS API (free, 300 emails a day).

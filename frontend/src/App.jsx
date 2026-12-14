@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Home, Images, Plus, Mail, User } from 'lucide-react';
+import { Home, Compass, MessageSquare, User } from 'lucide-react';
 import { api, getToken, setToken, connectSocket, disconnectSocket } from './api.js';
 import { ShopProvider, useShop } from './store.jsx';
 import Auth from './screens/Auth.jsx';
 import Discover from './screens/Discover.jsx';
 import Room from './screens/Room.jsx';
 import GoLive from './screens/GoLive.jsx';
-import Feed from './screens/Feed.jsx';
+import Feed, { Composer } from './screens/Feed.jsx';
+import Address from './screens/Address.jsx';
+import Settings from './screens/Settings.jsx';
+import { PageHead } from './ui.jsx';
 import Orders from './screens/Orders.jsx';
 import Profile from './screens/Profile.jsx';
 import Cart from './screens/Cart.jsx';
 import Saved from './screens/Saved.jsx';
 import Inbox from './screens/Inbox.jsx';
+import Chat from './screens/Chat.jsx';
+import SellerPage from './screens/SellerPage.jsx';
+import Dashboard from './screens/Dashboard.jsx';
 
 // ?lot=ID in the URL (a shared product link) opens that product after login
 function takeLotParam() {
@@ -24,48 +30,69 @@ function takeLotParam() {
 }
 
 function Shell({ user, onLogout, toast, msg }) {
-  const { unread } = useShop();
+  const { unread, dmUnread } = useShop();
   const [tab, setTab] = useState('discover');
-  const [page, setPage] = useState(null); // null | cart | saved | orders | sales
+  const [stack, setStack] = useState([]); // overlay pages, last = on top: {name, ...props}
+  const page = stack[stack.length - 1] || null;
   const [roomId, setRoomId] = useState(() => takeLotParam());
   const [autoStream, setAutoStream] = useState(false);
 
   const openRoom = (id) => setRoomId(id);
   const closeRoom = () => { setRoomId(null); setAutoStream(false); };
-  const nav = (p) => { setPage(p); window.scrollTo(0, 0); };
-  const NavBtn = ({ id, icon: Icon, label, badge }) => (
+  const nav = (name, props = {}) => { setStack((s) => [...s, { name, ...props }]); window.scrollTo(0, 0); };
+  const back = () => setStack((s) => s.slice(0, -1));
+  const swap = (name, props = {}) => setStack((s) => [...s.slice(0, -1), { name, ...props }]);
+  // from the room: close it first, then open the page
+  const fromRoom = (name, props) => { closeRoom(); nav(name, props); };
+  const openChat = (id, peerName) => nav('chat', { id, peerName });
+  const openSeller = (id) => nav('seller', { id });
+  const NavBtn = ({ id, icon: Icon, label, dot }) => (
     <button className={tab === id ? 'on' : ''} onClick={() => { setTab(id); window.scrollTo(0, 0); }} aria-current={tab === id ? 'page' : undefined}>
-      <Icon size={24} strokeWidth={tab === id ? 2.4 : 1.9} />{label}
-      {badge > 0 && <span className="count-badge">{badge > 99 ? '99+' : badge}</span>}
+      <Icon size={25} strokeWidth={tab === id ? (id === 'feed' ? 2.8 : 2.2) : 1.8} fill={tab === id && id !== 'feed' ? 'currentColor' : 'none'} />{label}
+      {dot && <span className="reddot" aria-label="New" />}
     </button>
   );
 
   return (
     <>
-      {page === 'cart' && <Cart onBack={() => setPage(null)} onOpen={openRoom} onOrders={() => nav('orders')} toast={toast} />}
-      {page === 'saved' && <Saved onBack={() => setPage(null)} onOpen={openRoom} toast={toast} />}
-      {(page === 'orders' || page === 'sales') && <Orders key={page} user={user} startSales={page === 'sales'} onBack={() => setPage(null)} onOpen={openRoom} toast={toast} />}
+      {page?.name === 'cart' && <Cart onBack={back} onOpen={openRoom} onOrders={() => swap('orders')} toast={toast} />}
+      {page?.name === 'saved' && <Saved onBack={back} onOpen={openRoom} toast={toast} />}
+      {(page?.name === 'orders' || page?.name === 'sales') && <Orders key={page.name + (page.startTab || '')} user={user} startSales={page.name === 'sales'} startTab={page.startTab} onBack={back} onOpen={openRoom} toast={toast} />}
+      {page?.name === 'dashboard' && <Dashboard onBack={back} onOpen={openRoom} onSales={() => nav('sales')} toast={toast} />}
+      {page?.name === 'seller' && <SellerPage key={page.id} me={user.id} sellerId={page.id} onBack={back} onOpen={openRoom} onChat={openChat} toast={toast} />}
+      {page?.name === 'address' && <Address onBack={back} toast={toast} />}
+      {page?.name === 'settings' && <Settings onBack={back} onNav={nav} onLogout={onLogout} toast={toast} />}
+      {page?.name === 'sell' && (
+        <div className="app flush">
+          <PageHead title="Sell a product" onBack={back} />
+          <GoLive user={user} toast={toast} onCreated={(id, cam) => { setAutoStream(!!cam); back(); setRoomId(id); }} />
+        </div>
+      )}
+      {page?.name === 'post' && (
+        <div className="app flush"><PageHead title="Create a post" onBack={back} />
+          <Composer user={user} toast={toast} onClose={back} onPosted={() => { back(); setTab('feed'); toast('Posted'); }} />
+        </div>
+      )}
+      {page?.name === 'chat' && <Chat key={page.id} me={user.id} peerId={page.id} peerName={page.peerName} onBack={back} toast={toast} />}
 
       {!page && (
         <>
-          <div className="app">
-            {tab === 'discover' && <Discover user={user} onOpen={openRoom} onNav={nav} onGoLive={() => setTab('golive')} />}
-            {tab === 'golive' && <GoLive user={user} toast={toast} onCreated={(id, cam) => { setAutoStream(!!cam); setTab('discover'); setRoomId(id); }} />}
-            {tab === 'feed' && <Feed user={user} toast={toast} onOpenRoom={openRoom} />}
-            {tab === 'inbox' && <Inbox onOpenLot={openRoom} onOrders={(sales) => nav(sales && user.role === 'seller' ? 'sales' : 'orders')} />}
-            {tab === 'profile' && <Profile user={user} onLogout={onLogout} onNav={nav} />}
+          <div className={'app ' + (tab === 'feed' ? 'dark' : 'grey')}>
+            {tab === 'discover' && <Discover onOpen={openRoom} />}
+            {tab === 'feed' && <Feed user={user} toast={toast} onOpenRoom={openRoom} onNav={nav} onSearch={() => setTab('discover')} />}
+            {tab === 'inbox' && <Inbox onOpenLot={openRoom} onOrders={(sales) => nav(sales && user.role === 'seller' ? 'sales' : 'orders')} onChat={openChat} />}
+            {tab === 'profile' && <Profile user={user} onNav={nav} onOpen={openRoom} toast={toast} />}
           </div>
-          <nav className="nav">
-            <NavBtn id="discover" icon={Home} label="Shop" />
-            <NavBtn id="feed" icon={Images} label="Feed" />
-            <button className={'go' + (tab === 'golive' ? ' on' : '')} onClick={() => setTab('golive')} aria-label="Go live"><span className="disc"><Plus size={22} strokeWidth={2.6} /></span></button>
-            <NavBtn id="inbox" icon={Mail} label="Inbox" badge={unread} />
+          <nav className={'nav' + (tab === 'feed' ? ' dark' : '')}>
+            <NavBtn id="discover" icon={Home} label="Home" />
+            <NavBtn id="feed" icon={Compass} label="Explore" />
+            <NavBtn id="inbox" icon={MessageSquare} label="Inbox" dot={unread + dmUnread > 0} />
             <NavBtn id="profile" icon={User} label="Profile" />
           </nav>
         </>
       )}
 
-      {roomId && <Room key={roomId} id={roomId} user={user} toast={toast} autoStart={autoStream} onBack={closeRoom} onPay={() => { closeRoom(); nav('orders'); }} />}
+      {roomId && <Room key={roomId} id={roomId} user={user} toast={toast} autoStart={autoStream} onBack={closeRoom} onPay={() => fromRoom('orders')} onSeller={(id) => fromRoom('seller', { id })} onChat={(id, n) => fromRoom('chat', { id, peerName: n })} />}
       {msg && <div className="toast" role="status" style={page ? { bottom: 'calc(var(--safe-bottom) + 90px)' } : undefined}>{msg}</div>}
     </>
   );
