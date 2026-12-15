@@ -9,29 +9,48 @@ const friendly = (e) => {
   return e?.message || 'Could not start the stream';
 };
 
+// ---- The host's camera session lives OUTSIDE React, so it survives leaving the room ----
+// (the seller can browse the app while still live; a small "You're live" bar brings them back).
+const HS = { lk: null, track: null, live: false, auctionId: null, showId: null, title: '', facing: 'user', err: '', busy: false, subs: new Set(), onShowEnd: null };
+const ping = () => HS.subs.forEach((f) => f());
+export function useHostSession() {
+  const [, tick] = useState(0);
+  useEffect(() => { const f = () => tick((n) => n + 1); HS.subs.add(f); return () => HS.subs.delete(f); }, []);
+  return HS;
+}
+const hostAnnounce = (on) => getSocket()?.emit('stream_state', { auctionId: HS.auctionId, on });
+async function hostDrop() {
+  const r = HS.lk;
+  HS.lk = null; HS.track = null;
+  if (r) { try { await r.disconnect(); } catch { /* already gone */ } }
+}
+export async function stopHostStream() {
+  if (!HS.live && !HS.lk) return;
+  hostAnnounce(false);
+  HS.live = false;
+  const s = getSocket();
+  if (s) { if (HS.onShowEnd) s.off('show_ended', HS.onShowEnd); if (HS.onConnect) s.off('connect', HS.onConnect); }
+  HS.onShowEnd = null; HS.onConnect = null;
+  await hostDrop();
+  ping();
+}
+
 // Live video through LiveKit. The seller (host) publishes camera + mic, everyone else watches.
 // `streaming` comes from the server (the host announces it over the socket), so viewers only
-// connect while someone is really live.
-export function useLiveStream({ auctionId, isHost, streaming, ended, supported }) {
+// connect while someone is really live. In a show one camera serves every lot.
+export function useLiveStream({ auctionId, showId = null, title = '', isHost, streaming, ended, supported }) {
   const videoRef = useRef(null);
   const lk = useRef(null);
-  const localTrack = useRef(null);
-  const hostLiveRef = useRef(false);
-  const [hostLive, setHostLive] = useState(false);
+  const idRef = useRef(auctionId);
+  idRef.current = auctionId;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [needAudio, setNeedAudio] = useState(false);
-  const [facing, setFacing] = useState('user');
-
-  const drop = useCallback(async () => {
-    const r = lk.current;
-    lk.current = null;
-    localTrack.current = null;
-    if (r) { try { await r.disconnect(); } catch { /* already gone */ } }
-  }, []);
+  const hs = useHostSession();
+  const hostLive = isHost && hs.live && (showId ? hs.showId === showId : hs.auctionId === auctionId);
 
   const join = useCallback(async () => {
-    const t = await api.post(`/api/auctions/${auctionId}/stream-token`);
+    const t = await api.post(`/api/auctions/${idRef.current}/stream-token`);
     const r = new LKRoom({ adaptiveStream: true, dynacast: true });
     r.on(RoomEvent.TrackSubscribed, (track) => {
       if (track.kind === Track.Kind.Video && videoRef.current) track.attach(videoRef.current);
@@ -41,9 +60,10 @@ export function useLiveStream({ auctionId, isHost, streaming, ended, supported }
     r.on(RoomEvent.AudioPlaybackStatusChanged, () => setNeedAudio(!r.canPlaybackAudio));
     await r.connect(t.url, t.token);
     return r;
-  }, [auctionId]);
+  }, []);
 
   // viewers: connect only while the host is streaming
+  const streamKey = showId ? `s${showId}` : `a${auctionId}`;
   useEffect(() => {
     if (!supported || isHost || !streaming || ended) return undefined;
     let dead = false;
@@ -56,59 +76,62 @@ export function useLiveStream({ auctionId, isHost, streaming, ended, supported }
         setNeedAudio(!r.canPlaybackAudio);
       } catch (e) { if (!dead) setErr('Stream unavailable right now'); }
     })();
-    return () => { dead = true; setNeedAudio(false); drop(); };
-  }, [supported, isHost, streaming, ended, join, drop]);
+    return () => { dead = true; setNeedAudio(false); const r = lk.current; lk.current = null; if (r) r.disconnect().catch(() => {}); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supported, isHost, streaming, ended && !showId, streamKey, join]);
 
-  const announce = (on) => getSocket()?.emit('stream_state', { auctionId, on });
+  // host: coming back to the room (or the next lot), put the running camera on this screen
+  useEffect(() => {
+    if (!hostLive) return;
+    if (HS.auctionId !== auctionId) { HS.auctionId = auctionId; ping(); }
+    if (HS.track && videoRef.current) HS.track.attach(videoRef.current);
+  });
 
   async function start() {
     setErr(''); setBusy(true);
     try {
+      HS.auctionId = auctionId; HS.showId = showId; HS.title = title;
       const r = await join();
-      lk.current = r;
-      setHostLive(true); hostLiveRef.current = true;
-      await r.localParticipant.setCameraEnabled(true, { facingMode: facing });
+      HS.lk = r; HS.live = true; ping();
+      await r.localParticipant.setCameraEnabled(true, { facingMode: HS.facing });
       await r.localParticipant.setMicrophoneEnabled(true);
       const pub = r.localParticipant.getTrackPublication(Track.Source.Camera);
-      localTrack.current = pub?.track || null;
-      if (localTrack.current && videoRef.current) localTrack.current.attach(videoRef.current);
-      announce(true);
+      HS.track = pub?.track || null;
+      if (HS.track && videoRef.current) HS.track.attach(videoRef.current);
+      hostAnnounce(true);
+      const s = getSocket();
+      if (s) {
+        HS.onConnect = () => { if (HS.live) hostAnnounce(true); }; // the server forgets the camera when the connection drops
+        HS.onShowEnd = ({ showId: sid }) => { if (sid === HS.showId) stopHostStream(); };
+        s.on('connect', HS.onConnect); s.on('show_ended', HS.onShowEnd);
+      }
+      ping();
     } catch (e) {
       setErr(friendly(e));
-      setHostLive(false); hostLiveRef.current = false;
-      await drop();
+      HS.live = false; await hostDrop(); ping();
     } finally { setBusy(false); }
   }
 
-  async function stop() {
-    hostLiveRef.current = false;
-    setHostLive(false);
-    announce(false);
-    await drop();
-  }
+  const stop = () => stopHostStream();
 
   async function flip() {
-    const r = lk.current;
+    const r = HS.lk;
     if (!r) return;
-    const next = facing === 'user' ? 'environment' : 'user';
+    const next = HS.facing === 'user' ? 'environment' : 'user';
     try {
       await r.localParticipant.setCameraEnabled(false);
       await r.localParticipant.setCameraEnabled(true, { facingMode: next });
       const pub = r.localParticipant.getTrackPublication(Track.Source.Camera);
-      localTrack.current = pub?.track || null;
-      if (localTrack.current && videoRef.current) localTrack.current.attach(videoRef.current);
-      setFacing(next);
+      HS.track = pub?.track || null;
+      if (HS.track && videoRef.current) HS.track.attach(videoRef.current);
+      HS.facing = next; ping();
     } catch (e) { setErr(friendly(e)); }
   }
 
   async function unmute() { try { await lk.current?.startAudio(); setNeedAudio(false); } catch { /* ignore */ } }
 
-  // leaving the room (or the auction ending) must switch the camera off
-  useEffect(() => () => {
-    if (hostLiveRef.current) getSocket()?.emit('stream_state', { auctionId, on: false });
-    drop();
-  }, [auctionId, drop]);
-  useEffect(() => { if (ended && hostLiveRef.current) { hostLiveRef.current = false; setHostLive(false); drop(); } }, [ended, drop]);
+  // a single auction ending switches its camera off. A show keeps its camera until the show ends.
+  useEffect(() => { if (ended && !showId && hostLive) stopHostStream(); }, [ended, showId, hostLive]);
 
-  return { videoRef, hostLive, busy, err, needAudio, facing, start, stop, flip, unmute };
+  return { videoRef, hostLive, busy, err, needAudio, facing: hs.facing, start, stop, flip, unmute };
 }

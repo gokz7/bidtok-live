@@ -32,7 +32,7 @@ const PORT = process.env.PORT || 4000;
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
 if (!process.env.JWT_SECRET) console.warn('[warn] JWT_SECRET not set, using an insecure dev default.');
 import { CATEGORIES, CONDITIONS, SUGGESTED_TAGS } from './categories.js';
-import { listProfiles, addProfile, saveListing, getListing, listListings, publishListing, deleteListing, listingProblems, saveShow, getShow, scheduleShow, cancelShow, listShows, showProblems } from './sell.js';
+import { listProfiles, addProfile, saveListing, getListing, listListings, publishListing, deleteListing, listingProblems, saveShow, getShow, scheduleShow, cancelShow, listShows, showProblems, showConsole, startShow, startLot, endLotNow, endShow, showLiveInfo } from './sell.js';
 const CLOUD = process.env.CLOUDINARY_CLOUD_NAME || '';
 const CLOUD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || '';
 // Live video (LiveKit). Without these three variables the app still works, with the old simulated stage.
@@ -40,7 +40,8 @@ const LK_URL = process.env.LIVEKIT_URL || '';
 const LK_KEY = process.env.LIVEKIT_API_KEY || '';
 const LK_SECRET = process.env.LIVEKIT_API_SECRET || '';
 const lkEnabled = !!(LK_URL && LK_KEY && LK_SECRET);
-const streaming = new Map(); // auctionId -> socket id of the host who is streaming right now
+const streaming = new Map(); // stream key -> socket id of the host streaming right now. Key = auction id, or 's<showId>' for a show (one camera for every lot)
+const skey = (a) => (a.show_id ? `s${a.show_id}` : a.id);
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(here, '..', 'uploads');
@@ -94,6 +95,7 @@ const io = new Server(server, { cors: { origin: true } });
 
 // ---------- helpers ----------
 const room = (id) => `a:${id}`;
+const sroom = (id) => `s:${id}`;
 const viewers = (id) => io.sockets.adapter.rooms.get(room(id))?.size || 0;
 
 function view(a) {
@@ -104,7 +106,7 @@ function view(a) {
     sellerId: a.seller_id, sellerName: a.seller_name, topBidder: a.top_bidder || null,
     topBidderId: a.highest_bidder_id || null, topPaddle: a.highest_bidder_id ? paddle(a.highest_bidder_id) : null,
     kind: a.kind || 'auction', stock: a.stock ?? null,
-    bidCount: a.bid_count, sellerRating: a.seller_rating ? Math.round(Number(a.seller_rating) * 10) / 10 : null, sellerReviews: Number(a.seller_reviews || 0), viewers: viewers(a.id), streaming: streaming.has(a.id), imageUrl: a.image_url || null, videoUrl: a.video_url || null,
+    bidCount: a.bid_count, sellerRating: a.seller_rating ? Math.round(Number(a.seller_rating) * 10) / 10 : null, sellerReviews: Number(a.seller_reviews || 0), viewers: viewers(a.id), streaming: streaming.has(skey(a)), showId: a.show_id || null, suddenDeath: !!a.sudden_death, imageUrl: a.image_url || null, videoUrl: a.video_url || null,
   };
 }
 const publicUser = (u) => ({ id: u.id, username: u.username, email: u.email, role: u.role, paddle: paddle(u.id), onboarded: !!u.seller_profile });
@@ -310,9 +312,14 @@ app.post('/api/auctions/:id/stream-token', auth, rateLimit('stream', 30, 60_000,
   const a = await getAuction(toId(req.params.id));
   if (!a) throw new HttpError(404, 'Auction not found');
   const host = a.seller_id === req.user.id;
-  if (host && a.status !== 'active') throw new HttpError(409, 'This auction has ended');
+  if (host) {
+    if (a.show_id) {
+      const sh = await db.get('SELECT status FROM shows WHERE id = ?', a.show_id);
+      if (sh?.status !== 'live') throw new HttpError(409, 'This show has ended');
+    } else if (a.status !== 'active') throw new HttpError(409, 'This auction has ended');
+  }
   const at = new AccessToken(LK_KEY, LK_SECRET, { identity: `u${req.user.id}${host ? '-host' : ''}`, name: req.user.username, ttl: '2h' });
-  at.addGrant({ room: `auction-${a.id}`, roomJoin: true, canPublish: host, canPublishData: false, canSubscribe: true });
+  at.addGrant({ room: a.show_id ? `show-${a.show_id}` : `auction-${a.id}`, roomJoin: true, canPublish: host, canPublishData: false, canSubscribe: true });
   return { token: await at.toJwt(), url: LK_URL, host };
 }));
 
@@ -383,13 +390,21 @@ app.post('/api/auctions/:id/stock', auth, rateLimit('stock', 60, 60_000, (r) => 
   return { auction: a, serverNow: Date.now() };
 }));
 
+// a lot is over. A single auction takes its camera with it; a show keeps its camera for the next lot.
+function lotClosed(raw) {
+  const id = raw.id;
+  if (!raw.show_id) {
+    streaming.delete(id);
+    io.to(room(id)).emit('stream_state', { auctionId: id, on: false });
+  }
+  io.to(room(id)).emit('auction_ended', { auction: view(raw), serverNow: Date.now() });
+}
+
 // everything that must happen right after a lot is bought outright
 async function afterEnd(id) {
   const raw = await getAuction(id);
   if (raw.status === 'ended') {
-    streaming.delete(id);
-    io.to(room(id)).emit('stream_state', { auctionId: id, on: false });
-    io.to(room(id)).emit('auction_ended', { auction: view(raw), serverNow: Date.now() });
+    lotClosed(raw);
   } else {
     io.to(room(id)).emit('lot_update', { auction: view(raw), serverNow: Date.now() }); // fixed product, still in stock
   }
@@ -426,6 +441,32 @@ app.get('/api/shows/:id', auth, h(async (req) => { sellerOnly(req); return getSh
 app.post('/api/shows', auth, rateLimit('shw', 60, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return saveShow(req.user.id, null, req.body || {}, media); }));
 app.put('/api/shows/:id', auth, rateLimit('shw', 120, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return saveShow(req.user.id, sid(req), req.body || {}, media); }));
 app.post('/api/shows/:id/schedule', auth, rateLimit('shs', 30, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return scheduleShow(req.user.id, sid(req)); }));
+const showRoute = (name, limit, fn) => app.post(`/api/shows/:id/${name}`, auth, rateLimit(`sh_${name}`, limit, 60_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return fn(req, sid(req)); }));
+showRoute('start', 20, async (req, id) => {
+  const r = await startShow(req.user.id, id);
+  if (r.first) io.to(sroom(id)).emit('show_lot', { showId: id, auctionId: r.first });
+  await armCloser(); lobbyUpdate();
+  return r;
+});
+showRoute('start-lot', 60, async (req, id) => {
+  const r = await startLot(req.user.id, id, Number(req.body?.listingId));
+  io.to(sroom(id)).emit('show_lot', { showId: id, auctionId: r.auctionId });
+  await armCloser(); lobbyUpdate();
+  return { ...r, console: await showConsole(req.user.id, id) };
+});
+showRoute('end-lot', 60, async (req, id) => { const r = await endLotNow(req.user.id, id); await runCloser(); return { ...r, console: await showConsole(req.user.id, id) }; });
+showRoute('end', 20, async (req, id) => {
+  const r = await endShow(req.user.id, id);
+  await runCloser();
+  streaming.delete(`s${id}`);
+  io.to(sroom(id)).emit('stream_state', { showId: id, on: false });
+  io.to(sroom(id)).emit('show_ended', { showId: id });
+  lobbyUpdate();
+  return r;
+});
+app.get('/api/shows/:id/console', auth, h(async (req) => { sellerOnly(req); return showConsole(req.user.id, sid(req)); }));
+// any signed-in viewer: which lot of this show is running right now?
+app.get('/api/shows/:id/live', auth, h(async (req) => showLiveInfo(toId(req.params.id))));
 app.post('/api/shows/:id/cancel', auth, h(async (req) => { sellerOnly(req); return cancelShow(req.user.id, sid(req)); }));
 app.get('/api/seller/orders', auth, h(async (req) => { sellerOnly(req); return { orders: await sellerOrders(req.user.id) }; }));
 app.post('/api/orders/:id/ship', auth, rateLimit('ship', 60, 60_000, uid), h((req) => { sellerOnly(req); return setShipping(req.user.id, toId(req.params.id), 'ship'); }));
@@ -559,14 +600,18 @@ io.on('connection', (socket) => {
     try {
       id = toId(id);
       if (!(await getAuction(id))) return;
+      const a0 = await getAuction(id);
       socket.join(room(id));
       socket.data.rooms.add(id);
+      if (a0.show_id) { socket.join(sroom(a0.show_id)); socket.data.showOf = { ...(socket.data.showOf || {}), [id]: a0.show_id }; }
       emitViewers(id);
     } catch { /* bad id or database hiccup: ignore */ }
   });
   socket.on('leave_auction', (id) => {
     id = Number(id);
     socket.leave(room(id));
+    const sh = socket.data.showOf?.[id];
+    if (sh && ![...socket.data.rooms].some((r) => r !== id && socket.data.showOf?.[r] === sh)) socket.leave(sroom(sh));
     socket.data.rooms.delete(id);
     emitViewers(id);
   });
@@ -590,16 +635,26 @@ io.on('connection', (socket) => {
     try {
       const id = toId(p?.auctionId);
       const a = await getAuction(id);
-      if (!a || a.seller_id !== socket.data.user.id || a.status !== 'active') return ack?.({ ok: false });
-      if (p.on) streaming.set(id, socket.id); else if (streaming.get(id) === socket.id) streaming.delete(id);
-      io.to(room(id)).emit('stream_state', { auctionId: id, on: streaming.has(id) });
+      if (!a || a.seller_id !== socket.data.user.id) return ack?.({ ok: false });
+      if (a.show_id) {
+        const sh = await db.get('SELECT status FROM shows WHERE id = ?', a.show_id);
+        if (sh?.status !== 'live') return ack?.({ ok: false });
+      } else if (a.status !== 'active') return ack?.({ ok: false });
+      const key = skey(a);
+      if (p.on) streaming.set(key, socket.id); else if (streaming.get(key) === socket.id) streaming.delete(key);
+      if (a.show_id) io.to(sroom(a.show_id)).emit('stream_state', { showId: a.show_id, on: streaming.has(key) });
+      io.to(room(id)).emit('stream_state', { auctionId: id, on: streaming.has(key) });
       io.emit('lobby_update');
       ack?.({ ok: true });
     } catch { ack?.({ ok: false }); }
   });
   socket.on('disconnect', () => {
-    for (const [id, sid] of streaming) {
-      if (sid === socket.id) { streaming.delete(id); io.to(room(id)).emit('stream_state', { auctionId: id, on: false }); io.emit('lobby_update'); }
+    for (const [key, sid] of streaming) {
+      if (sid !== socket.id) continue;
+      streaming.delete(key);
+      if (typeof key === 'string') io.to(sroom(key.slice(1))).emit('stream_state', { showId: Number(key.slice(1)), on: false });
+      else io.to(room(key)).emit('stream_state', { auctionId: key, on: false });
+      io.emit('lobby_update');
     }
     socket.data.rooms.forEach(emitViewers);
   });
@@ -627,11 +682,7 @@ async function runCloser() {
   closing = true;
   try {
     const closed = await closeExpired();
-    for (const id of closed) {
-      streaming.delete(id);
-      io.to(room(id)).emit('stream_state', { auctionId: id, on: false });
-      io.to(room(id)).emit('auction_ended', { auction: view(await getAuction(id)), serverNow: Date.now() });
-    }
+    for (const id of closed) lotClosed(await getAuction(id));
     if (closed.length) lobbyUpdate();
   } catch (e) {
     console.error('closer error', e.message);

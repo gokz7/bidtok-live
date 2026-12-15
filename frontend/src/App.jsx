@@ -13,6 +13,8 @@ import { SellSheet, Onboarding } from './SellFlow.jsx';
 import ListingWizard from './screens/sell/ListingWizard.jsx';
 import ShowWizard from './screens/sell/ShowWizard.jsx';
 import Splash from './Splash.jsx';
+import LiveBar from './LiveBar.jsx';
+import { stopHostStream } from './Stream.jsx';
 import SellerHub from './screens/sell/SellerHub.jsx';
 import Address from './screens/Address.jsx';
 import Settings from './screens/Settings.jsx';
@@ -47,6 +49,22 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
   const [cat0, setCat0] = useState('All');
 
   const openRoom = (id) => setRoomId(id);
+  // run a scheduled show: start it, open its first lot with the camera ready
+  const startShow = async (sh) => {
+    try {
+      const r = await api.post(`/api/shows/${sh.id}/start`);
+      toast('You\'re live. Your show has started.');
+      const target = r.first || r.console.activeAuctionId || r.console.lots.find((l) => l.auctionId)?.auctionId;
+      if (target) { setAutoStream(true); setRoomId(target); } else nav('hub', { tab: 'shows' });
+    } catch (e) { toast(e.message); }
+  };
+  const openShow = async (sh) => {
+    try {
+      const r = await api.get(`/api/shows/${sh.id}/console`);
+      const target = r.activeAuctionId || [...r.lots].reverse().find((l) => l.auctionId)?.auctionId;
+      if (target) setRoomId(target); else toast('Start a lot from the Seller Hub first');
+    } catch (e) { toast(e.message); }
+  };
   const closeRoom = () => { setRoomId(null); setAutoStream(false); };
   const nav = (name, props = {}) => { setStack((s) => [...s, { name, ...props }]); window.scrollTo(0, 0); };
   const back = () => setStack((s) => s.slice(0, -1));
@@ -80,7 +98,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       {(page?.name === 'orders' || page?.name === 'sales') && <Orders key={page.name + (page.startTab || '')} user={user} startSales={page.name === 'sales'} startTab={page.startTab} onBack={back} onOpen={openRoom} toast={toast} />}
       {page?.name === 'listing' && <ListingWizard key={page.id || 'new'} id={page.id} toast={toast} onClose={back} onDone={() => back()} />}
       {page?.name === 'showwiz' && <ShowWizard key={page.id || 'new'} id={page.id} toast={toast} onDone={back} />}
-      {page?.name === 'hub' && <SellerHub onBack={back} nav={nav} onOpen={openRoom} toast={toast} startTab={page.tab} />}
+      {page?.name === 'hub' && <SellerHub onBack={back} nav={nav} onOpen={openRoom} onStartShow={startShow} onOpenShow={openShow} toast={toast} startTab={page.tab} />}
       {page?.name === 'dashboard' && <Dashboard onBack={back} onOpen={openRoom} onSales={() => nav('sales')} toast={toast} />}
       {page?.name === 'seller' && <SellerPage key={page.id} me={user.id} sellerId={page.id} onBack={back} onOpen={openRoom} onChat={openChat} toast={toast} />}
       {page?.name === 'address' && <Address onBack={back} toast={toast} />}
@@ -118,7 +136,8 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
 
       {sellOpen && <SellSheet onClose={() => setSellOpen(false)} onPick={pickSell} />}
       {onboard && <Onboarding toast={toast} onClose={() => setOnboard(null)} onDone={(u) => { setUser(u); const k = onboard; setOnboard(null); toast('You can sell now'); openSell(k); }} />}
-      {roomId && <Room key={roomId} id={roomId} user={user} toast={toast} autoStart={autoStream} onBack={closeRoom} onPay={() => fromRoom('orders')} onSeller={(id) => fromRoom('seller', { id })} onChat={(id, n) => fromRoom('chat', { id, peerName: n })} />}
+      {roomId && <Room key={roomId} id={roomId} user={user} toast={toast} autoStart={autoStream} onBack={closeRoom} onSwitch={(nid) => setRoomId(nid)} onPay={() => fromRoom('orders')} onSeller={(id) => fromRoom('seller', { id })} onChat={(id, n) => fromRoom('chat', { id, peerName: n })} />}
+      <LiveBar roomOpen={!!roomId} onReturn={openRoom} />
       {msg && <div className="toast" role="status" style={page ? { bottom: 'calc(var(--safe-bottom) + 90px)' } : undefined}>{msg}</div>}
     </>
   );
@@ -146,7 +165,7 @@ export default function App() {
   }, []);
 
   function login(token, u) { setToken(token); connectSocket(); setUser(u); }
-  function logout() { setToken(null); disconnectSocket(); setUser(null); }
+  function logout() { stopHostStream(); setToken(null); disconnectSocket(); setUser(null); }
 
   const splashEl = splash ? <Splash onDone={() => setSplash(false)} /> : null;
   if (booting) return <>{splashEl}<div className="app"><div className="empty" style={{ paddingTop: '30vh' }}>Loading...</div></div></>;

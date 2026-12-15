@@ -103,11 +103,11 @@ export async function createAuction(sellerId, f) {
   }
   return db.insert(
     `INSERT INTO auctions (seller_id, title, subtitle, emoji, category, item_condition, size,
-       start_price, buy_now_price, min_increment, current_bid, ends_at, status, created_at, image_url, video_url)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'active', ?, ?, ?)`,
+       start_price, buy_now_price, min_increment, current_bid, ends_at, status, created_at, image_url, video_url, show_id, sudden_death)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'active', ?, ?, ?, ?, ?)`,
     sellerId, f.title, f.subtitle ?? null, f.emoji, f.category, f.condition ?? null, f.size ?? null,
     f.startPrice, f.buyNowPrice ?? null, f.minIncrement, f.startPrice, now + f.durationSec * 1000, now,
-    f.imageUrl ?? null, f.videoUrl ?? null
+    f.imageUrl ?? null, f.videoUrl ?? null, f.showId ?? null, f.suddenDeath ? 1 : 0
   );
 }
 
@@ -131,7 +131,7 @@ export function placeBid(auctionId, userId, amount) {
     if (a.buy_now_price && amount >= a.buy_now_price) {
       throw new HttpError(409, `At ₹${a.buy_now_price.toLocaleString('en-IN')} or more, use Buy Now instead`);
     }
-    const extended = a.ends_at - now <= SNIPE_MS;
+    const extended = !a.sudden_death && a.ends_at - now <= SNIPE_MS; // Sudden Death: the clock never moves
     const endsAt = extended ? now + SNIPE_MS : a.ends_at;
     await t.run('INSERT INTO bids (auction_id, user_id, amount, created_at) VALUES (?,?,?,?)', auctionId, userId, amount, now);
     await t.run('UPDATE auctions SET current_bid = ?, highest_bidder_id = ?, ends_at = ? WHERE id = ?', amount, userId, endsAt, auctionId);

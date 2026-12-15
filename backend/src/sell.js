@@ -276,3 +276,104 @@ export async function listShows(userId, tab, q) {
   if (tab === 'past') shows.reverse();
   return { counts, shows };
 }
+
+// ---------- running a show live ----------
+const incFor = (p) => (p >= 20000 ? 500 : p >= 5000 ? 200 : p >= 2000 ? 100 : p >= 500 ? 50 : p >= 100 ? 10 : 5);
+const isVid = (u) => /\.(mp4|webm|mov)$/i.test(u);
+
+async function liveShow(userId, id) {
+  const r = await db.get('SELECT * FROM shows WHERE id = ? AND user_id = ?', id, userId);
+  if (!r) throw new HttpError(404, 'Show not found');
+  return r;
+}
+
+// everything the host console needs: each product with where it stands
+export async function showConsole(userId, id) {
+  const r = await liveShow(userId, id);
+  const items = await itemsOf(id);
+  const lots = [];
+  let activeAuctionId = null;
+  for (const l of items) {
+    let state = 'queued', auctionId = null, price = null, winner = null, endsAt = null, bids = 0;
+    if (l.format === 'giveaway') state = 'giveaway';
+    if (l.auctionId) {
+      const a = await db.get('SELECT a.*, u.username AS wn, (SELECT COUNT(*) FROM bids b WHERE b.auction_id = a.id) AS nb FROM auctions a LEFT JOIN users u ON u.id = a.highest_bidder_id WHERE a.id = ?', l.auctionId);
+      if (a && (l.format === 'buy_now' || a.show_id === id)) {
+        auctionId = a.id; price = a.current_bid; bids = Number(a.nb);
+        if (l.format === 'buy_now') state = a.status === 'active' ? 'onsale' : 'soldout';
+        else if (a.status === 'active') { state = 'live'; endsAt = Number(a.ends_at); activeAuctionId = a.id; }
+        else if (a.highest_bidder_id) { state = 'sold'; winner = a.wn; }
+        else state = 'unsold';
+      }
+    }
+    lots.push({ listingId: l.id, title: l.title, format: l.format, startPrice: l.price, timeLimit: l.timeLimit, suddenDeath: l.suddenDeath, media: l.media[0] || null, state, auctionId, price, winner, endsAt, bids });
+  }
+  return { show: { id: r.id, status: r.status, title: r.title, startedAt: r.started_at ? Number(r.started_at) : null }, lots, activeAuctionId };
+}
+
+export async function startShow(userId, id) {
+  const r = await liveShow(userId, id);
+  if (r.status === 'live') return { console: await showConsole(userId, id), first: null };
+  if (r.status !== 'scheduled') throw new HttpError(409, r.status === 'draft' ? 'Schedule the show first' : 'This show can’t be started');
+  if (await db.get("SELECT id FROM shows WHERE user_id = ? AND status = 'live'", userId)) throw new HttpError(409, 'You already have a show running. End it first.');
+  const items = await itemsOf(id);
+  await tx(async (t) => {
+    await t.run("UPDATE shows SET status = 'live', started_at = ?, updated_at = ? WHERE id = ?", Date.now(), Date.now(), id);
+    for (const l of items) if (l.format === 'buy_now' && l.auctionId) await t.run("UPDATE auctions SET show_id = ? WHERE id = ? AND status = 'active'", id, l.auctionId);
+  });
+  // the first auction lot goes live straight away so viewers have something to join
+  const firstLot = items.find((l) => l.format === 'auction');
+  const first = firstLot ? (await startLot(userId, id, firstLot.id)).auctionId : null;
+  return { console: await showConsole(userId, id), first };
+}
+
+export async function startLot(userId, id, listingId) {
+  const r = await liveShow(userId, id);
+  if (r.status !== 'live') throw new HttpError(409, 'Start the show first');
+  const items = await itemsOf(id);
+  const l = items.find((x) => x.id === listingId);
+  if (!l) throw new HttpError(404, 'That product isn’t in this show');
+  if (l.format !== 'auction') throw new HttpError(400, l.format === 'giveaway' ? 'Giveaways are not available yet' : 'Buy It Now products are always on sale');
+  if (await db.get("SELECT id FROM auctions WHERE show_id = ? AND status = 'active' AND kind = 'auction'", id)) throw new HttpError(409, 'Finish the current lot first');
+  if (l.auctionId) {
+    const prev = await db.get('SELECT status, highest_bidder_id FROM auctions WHERE id = ?', l.auctionId);
+    if (prev && (prev.status === 'active' || prev.highest_bidder_id)) throw new HttpError(409, 'This product was already sold or is being auctioned');
+  }
+  const img = l.media.find((u) => !isVid(u)), vid = l.media.find(isVid);
+  const auctionId = await createAuction(userId, {
+    title: l.title, subtitle: '', emoji: EMOJI[l.category] || '\u{1F4E6}', category: CATEGORIES.includes(l.category) ? l.category : 'Collectibles',
+    condition: l.condition, size: l.size || '', startPrice: l.price, buyNowPrice: l.buyNowPrice || null, minIncrement: incFor(l.price),
+    durationSec: l.timeLimit, imageUrl: img ?? null, videoUrl: vid ?? null, showId: id, suddenDeath: l.suddenDeath,
+  });
+  await db.run('UPDATE listings SET auction_id = ?, updated_at = ? WHERE id = ?', auctionId, Date.now(), l.id);
+  return { auctionId };
+}
+
+// ends the running lot right now; the server clock then closes it like any other
+export async function endLotNow(userId, id) {
+  await liveShow(userId, id);
+  const a = await db.get("SELECT id FROM auctions WHERE show_id = ? AND status = 'active' AND kind = 'auction'", id);
+  if (!a) throw new HttpError(409, 'No lot is running');
+  await db.run('UPDATE auctions SET ends_at = ? WHERE id = ?', Date.now(), a.id);
+  return { auctionId: a.id };
+}
+
+export async function endShow(userId, id) {
+  const r = await liveShow(userId, id);
+  if (r.status !== 'live') throw new HttpError(409, 'This show isn’t live');
+  const active = await db.all("SELECT id FROM auctions WHERE show_id = ? AND status = 'active' AND kind = 'auction'", id);
+  await tx(async (t) => {
+    await t.run('UPDATE auctions SET ends_at = ? WHERE show_id = ? AND status = ? AND kind = ?', Date.now(), id, 'active', 'auction');
+    await t.run('UPDATE auctions SET show_id = NULL WHERE show_id = ? AND kind = ?', id, 'fixed');
+    await t.run("UPDATE shows SET status = 'ended', ended_at = ?, updated_at = ? WHERE id = ?", Date.now(), Date.now(), id);
+  });
+  return { ended: true, closing: active.map((a) => a.id) };
+}
+
+// for viewers: which lot of this show is running now?
+export async function showLiveInfo(id) {
+  const s = await db.get('SELECT id, status, title FROM shows WHERE id = ?', id);
+  if (!s) throw new HttpError(404, 'Show not found');
+  const a = await db.get("SELECT id FROM auctions WHERE show_id = ? AND status = 'active' AND kind = 'auction' ORDER BY id DESC LIMIT 1", id);
+  return { status: s.status, title: s.title, activeAuctionId: a?.id ?? null };
+}

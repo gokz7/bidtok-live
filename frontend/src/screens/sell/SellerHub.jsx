@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, CalendarPlus, Package, LayoutDashboard, Search, Trash2, Pencil, Ban } from 'lucide-react';
+import { Radio, Plus, CalendarPlus, Package, LayoutDashboard, Search, Trash2, Pencil, Ban } from 'lucide-react';
 import { api, mediaUrl } from '../../api.js';
 import { PageHead, Empty, Confirm, money } from '../../ui.jsx';
 import { Seg, isVideo } from './kit.jsx';
@@ -9,7 +9,7 @@ const when = (ms) => (ms ? new Date(ms).toLocaleString('en-IN', { weekday: 'shor
 const Thumb = ({ u }) => <span className="wlot-img big">{u && !isVideo(u) ? <img src={mediaUrl(u)} alt="" /> : null}</span>;
 
 // Seller Hub: My inventory and My shows in one place.
-export default function SellerHub({ onBack, nav, onOpen, toast, startTab = 'shows' }) {
+export default function SellerHub({ onBack, nav, onOpen, onStartShow, onOpenShow, toast, startTab = 'shows' }) {
   const [tab, setTab] = useState(startTab);
   return (
     <div className="app flush">
@@ -19,18 +19,19 @@ export default function SellerHub({ onBack, nav, onOpen, toast, startTab = 'show
         <button onClick={() => nav('dashboard')}><LayoutDashboard size={20} />Dashboard</button>
       </div>
       <div style={{ padding: '4px 16px 12px' }}><Seg value={tab} onChange={setTab} options={[['shows', 'My shows'], ['inventory', 'Inventory']]} /></div>
-      {tab === 'shows' ? <Shows nav={nav} toast={toast} /> : <Inventory nav={nav} onOpen={onOpen} toast={toast} />}
+      {tab === 'shows' ? <Shows nav={nav} toast={toast} onStartShow={onStartShow} onOpenShow={onOpenShow} /> : <Inventory nav={nav} onOpen={onOpen} toast={toast} />}
     </div>
   );
 }
 
-function Shows({ nav, toast }) {
+function Shows({ nav, toast, onStartShow, onOpenShow }) {
   const [tab, setTab] = useState('upcoming');
   const [q, setQ] = useState('');
   const [data, setData] = useState(null);
   const [ask, setAsk] = useState(null);
   const load = useCallback(() => api.get(`/api/shows?tab=${tab}&q=${encodeURIComponent(q)}`).then(setData).catch((e) => toast(e.message)), [tab, q, toast]);
   useEffect(() => { const t = setTimeout(load, q ? 250 : 0); return () => clearTimeout(t); }, [load, q]);
+  useEffect(() => { const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]); // shows start and end while you're away
   const TABS = [['upcoming', 'Upcoming'], ['drafts', 'Drafts'], ['live', 'Live'], ['past', 'Past']];
   async function cancel(s) {
     try { await api.post(`/api/shows/${s.id}/cancel`); toast(s.status === 'draft' ? 'Draft deleted' : 'Show cancelled'); setAsk(null); load(); } catch (e) { toast(e.message); }
@@ -49,6 +50,8 @@ function Shows({ nav, toast }) {
             <b>{s.title || 'Untitled show'}</b>
             <em>{when(s.startsAt)}</em>
             <em>{s.itemCount} product{s.itemCount === 1 ? '' : 's'}{s.category ? ` · ${s.category}` : ''}{s.status === 'cancelled' ? ' · Cancelled' : ''}</em>
+            {s.status === 'scheduled' && <div className="hcard-act"><button className="go" onClick={() => onStartShow(s)}><Radio size={14} />Start show</button></div>}
+            {s.status === 'live' && <div className="hcard-act"><button className="go" onClick={() => onOpenShow(s)}><Radio size={14} />Open live show</button></div>}
             {(s.status === 'draft' || s.status === 'scheduled') && (
               <div className="hcard-act">
                 <button onClick={() => nav('showwiz', { id: s.id })}><Pencil size={14} />{s.status === 'draft' ? 'Continue' : 'Edit'}</button>

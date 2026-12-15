@@ -304,6 +304,10 @@ CREATE INDEX IF NOT EXISTS idx_addr_user ON addresses(user_id);
 -- fixed-price products: kind 'fixed' has a stock count and no end time; several orders per product are allowed
 ALTER TABLE auctions ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'auction';
 ALTER TABLE auctions ADD COLUMN IF NOT EXISTS stock INTEGER;
+ALTER TABLE auctions ADD COLUMN IF NOT EXISTS show_id INTEGER;
+ALTER TABLE auctions ADD COLUMN IF NOT EXISTS sudden_death INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE shows ADD COLUMN IF NOT EXISTS started_at BIGINT;
+ALTER TABLE shows ADD COLUMN IF NOT EXISTS ended_at BIGINT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'auction';
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS qty INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_auction_id_key;

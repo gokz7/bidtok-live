@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ChevronDown, ChevronsRight, Skull, Star, Eye, Minus, Plus, Send, Video, VideoOff, SwitchCamera, Volume2, Heart, Share2, ShoppingBag } from 'lucide-react';
+import { LayoutList, ChevronLeft, ChevronRight, ChevronDown, ChevronsRight, Skull, Star, Eye, Minus, Plus, Send, Video, VideoOff, SwitchCamera, Volume2, Heart, Share2, ShoppingBag } from 'lucide-react';
 import { api, getSocket, mediaUrl, getConfig } from '../api.js';
 import { useLiveStream } from '../Stream.jsx';
 import { money, clock, useNow, Confirm, shareLot, Avatar, Sheet } from '../ui.jsx';
 import { useShop } from '../store.jsx';
 import ProductSheet from './ProductSheet.jsx';
+import HostConsole from './HostConsole.jsx';
 
 const seenIntro = new Set(); // entry animation plays once per auction per session
 
@@ -53,7 +54,7 @@ function Thumb({ a }) {
   return <span className="thumb">{a.imageUrl ? <img src={mediaUrl(a.imageUrl)} alt="" /> : <span>{a.emoji}</span>}</span>;
 }
 
-export default function Room({ id, user, onBack, onPay, onSeller, onChat, toast, autoStart }) {
+export default function Room({ id, user, onBack, onPay, onSeller, onChat, onSwitch, toast, autoStart }) {
   const [a, setA] = useState(null);
   const [bids, setBids] = useState([]);
   const [chat, setChat] = useState([]);
@@ -73,6 +74,8 @@ export default function Room({ id, user, onBack, onPay, onSeller, onChat, toast,
   const [stockIn, setStockIn] = useState('');
   const [following, setFollowing] = useState(null);
   const [custom, setCustom] = useState(null);
+  const [console_, setConsole] = useState(false);
+  const showRef = useRef(null);
   const { wish, cart, toggle } = useShop();
   const now = useNow(250);
 
@@ -115,7 +118,9 @@ export default function Room({ id, user, onBack, onPay, onSeller, onChat, toast,
       setA(auction);
     };
     const onChat = ({ auctionId, msg }) => { if (auctionId === id) setChat((c) => [...c, msg].slice(-80)); };
-    const onStream = ({ auctionId, on }) => { if (auctionId === id) setA((x) => (x ? { ...x, streaming: on } : x)); };
+    const onStream = ({ auctionId, showId, on }) => { if (auctionId === id || (showId && showId === showRef.current)) setA((x) => (x ? { ...x, streaming: on } : x)); };
+    const onNextLot = ({ showId, auctionId }) => { if (showId === showRef.current && auctionId !== id) { toast('Next lot is live'); onSwitch?.(auctionId); } };
+    const onShowEnd = ({ showId }) => { if (showId === showRef.current) toast('The show has ended'); };
     const onViewers = ({ auctionId, count }) => { if (auctionId === id) setViewers(count); };
     s.on('connect', onConnect);
     s.on('bid_placed', onBid);
@@ -124,10 +129,13 @@ export default function Room({ id, user, onBack, onPay, onSeller, onChat, toast,
     s.on('chat', onChat);
     s.on('viewer_count', onViewers);
     s.on('stream_state', onStream);
+    s.on('show_lot', onNextLot);
+    s.on('show_ended', onShowEnd);
     return () => {
       s.emit('leave_auction', id);
       s.off('connect', onConnect); s.off('bid_placed', onBid); s.off('auction_ended', onEnd); s.off('lot_update', onLot);
       s.off('chat', onChat); s.off('viewer_count', onViewers); s.off('stream_state', onStream);
+      s.off('show_lot', onNextLot); s.off('show_ended', onShowEnd);
     };
   }, [id, load, user.id]);
 
@@ -144,14 +152,21 @@ export default function Room({ id, user, onBack, onPay, onSeller, onChat, toast,
   }, [intro, id]);
 
   const isHostEarly = !!a && a.sellerId === user.id;
+  showRef.current = a?.showId || null;
+  // arriving on a lot that already ended while its show carries on: jump to the lot running now
+  const endedShow = a?.status === 'ended' ? a.showId : null;
+  useEffect(() => {
+    if (!endedShow || isHostEarly) return;
+    api.get(`/api/shows/${endedShow}/live`).then((r) => { if (r.activeAuctionId && r.activeAuctionId !== id) onSwitch?.(r.activeAuctionId); }).catch(() => {});
+  }, [endedShow, id, isHostEarly, onSwitch]);
   const stream = useLiveStream({
-    auctionId: id, isHost: isHostEarly, streaming: !!a?.streaming, ended: a?.status === 'ended', supported: canStream,
+    auctionId: id, showId: a?.showId || null, title: a?.title || '', isHost: isHostEarly, streaming: !!a?.streaming, ended: a?.status === 'ended', supported: canStream,
   });
 
   // coming from "Go live with camera" on the listing form: start the stream once, as the room opens
   const autoDone = useRef(false);
   useEffect(() => {
-    if (autoStart && !autoDone.current && a && isHostEarly && canStream && a.status === 'active') {
+    if (autoStart && !autoDone.current && a && isHostEarly && canStream && a.status === 'active' && !stream.hostLive) {
       autoDone.current = true;
       stream.start();
     }
@@ -245,6 +260,7 @@ export default function Room({ id, user, onBack, onPay, onSeller, onChat, toast,
           <div className="rail">
             {!isHost && <button className={'rail-btn' + (wish.has(a.id) ? ' on' : '')} onClick={() => toggle('wish', a.id)} aria-label="Favourite" aria-pressed={wish.has(a.id)}><span className="ri"><Heart size={22} fill={wish.has(a.id) ? 'currentColor' : 'none'} /></span>Save</button>}
             <button className="rail-btn" onClick={() => shareLot(a, toast)} aria-label="Share"><span className="ri"><Share2 size={21} /></span>Share</button>
+            {isHost && a.showId && <button className="rail-btn" onClick={() => setConsole(true)} aria-label="Show console"><span className="ri" style={{ background: 'var(--yellow)', color: '#111' }}><LayoutList size={21} /></span>Console</button>}
             <button className="rail-btn bag" onClick={() => setSheet(true)} aria-label="View product"><span className="ri"><ShoppingBag size={21} /></span>Product</button>
           </div>
         )} />
@@ -321,6 +337,7 @@ export default function Room({ id, user, onBack, onPay, onSeller, onChat, toast,
               {a.topBidder ? (iWin ? `You won this lot for ${money(a.currentBid)}.` : `@${a.topBidder} ${a.topPaddle} won at ${money(a.currentBid)}`) : 'No bids were placed'}
             </div>
             {iWin && <button className="btn btn-accent btn-block" style={{ marginTop: 12 }} onClick={onPay}>Pay now</button>}
+            {isHost && a.showId && <button className="btn btn-accent btn-block" style={{ marginTop: 12 }} onClick={() => setConsole(true)}>Open show console</button>}
           </div>
         ) : isHost ? (
           <div className="muted" style={{ textAlign: 'center' }}>You're hosting this lot. Bids will appear live.</div>
@@ -337,6 +354,7 @@ export default function Room({ id, user, onBack, onPay, onSeller, onChat, toast,
         )}
       </div>
       )}
+      {console_ && a.showId && <HostConsole showId={a.showId} toast={toast} onClose={() => setConsole(false)} onEnded={() => { setConsole(false); onBack(); }} />}
       {custom !== null && (
         <Sheet title="Custom bid" onClose={() => setCustom(null)} footer={<button className="btn btn-accent btn-block" disabled={busy || Number(custom) < a.currentBid + a.minIncrement} onClick={() => { const n = Number(custom); setCustom(null); bid(n); }}>Bid {money(Number(custom) || 0)}</button>}>
           <div className="mini" style={{ marginBottom: 8 }}>Minimum bid {money(a.currentBid + a.minIncrement)}</div>
