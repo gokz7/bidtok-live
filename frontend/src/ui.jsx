@@ -19,8 +19,19 @@ export function ago(ms) {
   return new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
-export const CATEGORIES = ['Sneakers', 'Fashion', 'Watches', 'Collectibles', 'Tech'];
-export const CAT_EMOJI = { Sneakers: '\u{1F45F}', Fashion: '\u{1F9E5}', Watches: '⌚', Collectibles: '\u{1F409}', Tech: '\u{1F3AE}' };
+export const CATEGORIES = [
+  'Sneakers', 'Fashion', 'Watches', 'Collectibles', 'Tech',
+  'Trading Cards', 'Sports Cards', 'Jewellery', 'Electronics', 'Home & Garden', 'Beauty', 'Music', 'Video Games',
+  'Toys & Hobbies', 'Books & Movies', 'Comics', 'Anime & Manga', 'Antiques & Vintage', 'Coins & Money',
+  'Art & Handmade', 'Baby & Kids', 'Outdoors & Sports', 'Pets', 'Food & Drink', 'Cars & Bikes',
+];
+export const CAT_EMOJI = {
+  Sneakers: '\u{1F45F}', Fashion: '\u{1F9E5}', Watches: '⌚', Collectibles: '\u{1F409}', Tech: '\u{1F3AE}', 'Trading Cards': '\u{1F0CF}', 'Sports Cards': '\u{1F3C0}',
+  Jewellery: '\u{1F48D}', Electronics: '\u{1F4F1}', 'Home & Garden': '\u{1F3E1}', Beauty: '\u{1F484}', Music: '\u{1F3B8}', 'Video Games': '\u{1F579}️',
+  'Toys & Hobbies': '\u{1F9F8}', 'Books & Movies': '\u{1F4DA}', Comics: '\u{1F4A5}', 'Anime & Manga': '\u{1F338}', 'Antiques & Vintage': '\u{1F3FA}',
+  'Coins & Money': '\u{1FA99}', 'Art & Handmade': '\u{1F3A8}', 'Baby & Kids': '\u{1F37C}', 'Outdoors & Sports': '⛺', Pets: '\u{1F43E}',
+  'Food & Drink': '\u{1F36B}', 'Cars & Bikes': '\u{1F697}',
+};
 
 // Re-render every `ms` so countdowns tick. Returns Date.now().
 export function useNow(ms = 250) {

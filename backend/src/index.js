@@ -31,7 +31,8 @@ import { razorpayEnabled, publicKeyId, createRazorpayOrder, verifySignature, ver
 const PORT = process.env.PORT || 4000;
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
 if (!process.env.JWT_SECRET) console.warn('[warn] JWT_SECRET not set, using an insecure dev default.');
-const CATEGORIES = ['Sneakers', 'Fashion', 'Watches', 'Collectibles', 'Tech'];
+import { CATEGORIES, CONDITIONS, SUGGESTED_TAGS } from './categories.js';
+import { listProfiles, addProfile, saveListing, getListing, listListings, publishListing, deleteListing, listingProblems, saveShow, getShow, scheduleShow, cancelShow, listShows, showProblems } from './sell.js';
 const CLOUD = process.env.CLOUDINARY_CLOUD_NAME || '';
 const CLOUD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || '';
 // Live video (LiveKit). Without these three variables the app still works, with the old simulated stage.
@@ -408,6 +409,24 @@ app.get('/api/users/:id/reviews', auth, h((req) => reviewsFor(toId(req.params.id
 app.post('/api/reviews/:id/helpful', auth, rateLimit('helpful', 60, 60_000, uid), h((req) => toggleHelpful(req.user.id, toId(req.params.id))));
 
 const sellerOnly = (req) => { if (req.user.role !== 'seller') throw new HttpError(403, 'Seller accounts only'); };
+
+// ---- seller: shipping profiles, listings, shows ----
+const media = (u) => cleanUrl(u);
+const sid = (req) => { const n = Number(req.params.id); if (!Number.isInteger(n) || n < 1) throw new HttpError(400, 'Bad id'); return n; };
+app.get('/api/sell/options', auth, h(async (req) => { sellerOnly(req); return { categories: CATEGORIES, conditions: CONDITIONS, tags: SUGGESTED_TAGS, profiles: await listProfiles(req.user.id) }; }));
+app.post('/api/shipping-profiles', auth, rateLimit('sp', 20, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return addProfile(req.user.id, req.body || {}); }));
+app.get('/api/listings', auth, h(async (req) => { sellerOnly(req); return { listings: await listListings(req.user.id, req.query.status === 'draft' || req.query.status === 'published' ? req.query.status : null) }; }));
+app.get('/api/listings/:id', auth, h(async (req) => { sellerOnly(req); return getListing(req.user.id, sid(req)); }));
+app.post('/api/listings', auth, rateLimit('lst', 60, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return saveListing(req.user.id, null, req.body || {}, media); }));
+app.put('/api/listings/:id', auth, rateLimit('lst', 120, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return saveListing(req.user.id, sid(req), req.body || {}, media); }));
+app.post('/api/listings/:id/publish', auth, rateLimit('pub', 30, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); const r = await publishListing(req.user.id, sid(req)); lobbyUpdate(); return r; }));
+app.delete('/api/listings/:id', auth, h(async (req) => { sellerOnly(req); return deleteListing(req.user.id, sid(req)); }));
+app.get('/api/shows', auth, h(async (req) => { sellerOnly(req); return listShows(req.user.id, String(req.query.tab || 'upcoming'), req.query.q); }));
+app.get('/api/shows/:id', auth, h(async (req) => { sellerOnly(req); return getShow(req.user.id, sid(req)); }));
+app.post('/api/shows', auth, rateLimit('shw', 60, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return saveShow(req.user.id, null, req.body || {}, media); }));
+app.put('/api/shows/:id', auth, rateLimit('shw', 120, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return saveShow(req.user.id, sid(req), req.body || {}, media); }));
+app.post('/api/shows/:id/schedule', auth, rateLimit('shs', 30, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return scheduleShow(req.user.id, sid(req)); }));
+app.post('/api/shows/:id/cancel', auth, h(async (req) => { sellerOnly(req); return cancelShow(req.user.id, sid(req)); }));
 app.get('/api/seller/orders', auth, h(async (req) => { sellerOnly(req); return { orders: await sellerOrders(req.user.id) }; }));
 app.post('/api/orders/:id/ship', auth, rateLimit('ship', 60, 60_000, uid), h((req) => { sellerOnly(req); return setShipping(req.user.id, toId(req.params.id), 'ship'); }));
 app.post('/api/orders/:id/deliver', auth, rateLimit('ship', 60, 60_000, uid), h((req) => { sellerOnly(req); return setShipping(req.user.id, toId(req.params.id), 'deliver'); }));

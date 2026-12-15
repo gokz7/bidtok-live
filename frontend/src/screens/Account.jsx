@@ -25,8 +25,8 @@ export default function Account({ user, onNav, onLogout, onOnboard, toast }) {
       <div className="ac-banner">
         {seller ? (
           <>
-            <div><b>Your seller dashboard</b><span>See sales, listings and what to ship next.</span></div>
-            <button className="btn btn-accent btn-sm" onClick={() => onNav('dashboard')}>Open</button>
+            <div><b>Your Seller Hub</b><span>Shows, inventory and what to ship next.</span></div>
+            <button className="btn btn-accent btn-sm" onClick={() => onNav('hub')}>Open</button>
           </>
         ) : (
           <>
@@ -44,7 +44,7 @@ export default function Account({ user, onNav, onLogout, onOnboard, toast }) {
       <div className="aclist">
         <Row icon={ShoppingCart} label="Cart" count={cart.size} onClick={() => onNav('cart')} />
         {seller && <Row icon={Store} label="Sales to ship" onClick={() => onNav('sales')} />}
-        {seller && <Row icon={LayoutDashboard} label="Seller Hub" onClick={() => onNav('dashboard')} />}
+        {seller && <Row icon={LayoutDashboard} label="Seller Hub" onClick={() => onNav('hub')} />}
         <Row icon={MapPin} label="Addresses" onClick={() => onNav('address')} />
         <Row icon={KeyRound} label="Change password" onClick={() => onNav('settings')} />
         <Row icon={Gift} label="Giveaways" onClick={() => toast('Giveaways are coming soon')} />

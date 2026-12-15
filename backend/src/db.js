@@ -242,6 +242,34 @@ CREATE TABLE IF NOT EXISTS password_resets (
 
 -- order tracking (works on databases created before this version too)
 ALTER TABLE users ADD COLUMN IF NOT EXISTS seller_profile TEXT;
+
+CREATE TABLE IF NOT EXISTS shipping_profiles (
+  id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), name TEXT NOT NULL,
+  weight_g INTEGER NOT NULL, price INTEGER NOT NULL, created_at BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS listings (
+  id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), status TEXT NOT NULL DEFAULT 'draft',
+  title TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', category TEXT, subcategory TEXT, item_condition TEXT,
+  brand TEXT, model TEXT, sku TEXT, size TEXT, color TEXT, quantity INTEGER NOT NULL DEFAULT 1, cost INTEGER,
+  format TEXT NOT NULL DEFAULT 'auction', price INTEGER, buy_now_price INTEGER, time_limit INTEGER NOT NULL DEFAULT 30,
+  sudden_death BOOLEAN NOT NULL DEFAULT FALSE, prebids BOOLEAN NOT NULL DEFAULT FALSE, sequential BOOLEAN NOT NULL DEFAULT TRUE,
+  shipping_id INTEGER REFERENCES shipping_profiles(id), hazmat TEXT NOT NULL DEFAULT 'none', media TEXT NOT NULL DEFAULT '[]',
+  auction_id INTEGER REFERENCES auctions(id), updated_at BIGINT NOT NULL, created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_listings_user ON listings(user_id, status);
+CREATE TABLE IF NOT EXISTS shows (
+  id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), status TEXT NOT NULL DEFAULT 'draft',
+  title TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', category TEXT, thumbnail TEXT, tags TEXT NOT NULL DEFAULT '[]',
+  starts_at BIGINT, repeat_mode TEXT NOT NULL DEFAULT 'none', duration_min INTEGER NOT NULL DEFAULT 60,
+  shipping_id INTEGER REFERENCES shipping_profiles(id), combined BOOLEAN NOT NULL DEFAULT FALSE, notes TEXT NOT NULL DEFAULT '',
+  visibility TEXT NOT NULL DEFAULT 'public', series_id TEXT, updated_at BIGINT NOT NULL, created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_shows_user ON shows(user_id, status, starts_at);
+CREATE TABLE IF NOT EXISTS show_items (
+  show_id INTEGER NOT NULL REFERENCES shows(id), listing_id INTEGER NOT NULL REFERENCES listings(id), position INTEGER NOT NULL,
+  PRIMARY KEY (show_id, listing_id)
+);
+
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipped_at BIGINT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivered_at BIGINT;
 

@@ -10,6 +10,9 @@ import { Composer } from './screens/Feed.jsx';
 import Categories from './screens/Categories.jsx';
 import Account from './screens/Account.jsx';
 import { SellSheet, Onboarding } from './SellFlow.jsx';
+import ListingWizard from './screens/sell/ListingWizard.jsx';
+import ShowWizard from './screens/sell/ShowWizard.jsx';
+import SellerHub from './screens/sell/SellerHub.jsx';
 import Address from './screens/Address.jsx';
 import Settings from './screens/Settings.jsx';
 import { PageHead } from './ui.jsx';
@@ -54,9 +57,13 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
   const pickSell = (k) => {
     setSellOpen(false);
     if (user.role !== 'seller') { setOnboard(k); return; }
+    openSell(k);
+  };
+  const openSell = (k) => {
     if (k === 'live') nav('sell', { live: true });
-    else if (k === 'list') nav('sell');
-    else nav('dashboard');
+    else if (k === 'list') nav('listing');
+    else if (k === 'show') nav('showwiz');
+    else nav('hub');
   };
   const NavBtn = ({ id, icon: Icon, label, dot }) => (
     <button className={tab === id ? 'on' : ''} onClick={() => { setTab(id); if (id === 'discover') setCat0('All'); window.scrollTo(0, 0); }} aria-current={tab === id ? 'page' : undefined}>
@@ -70,6 +77,9 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       {page?.name === 'cart' && <Cart onBack={back} onOpen={openRoom} onOrders={() => swap('orders')} toast={toast} />}
       {page?.name === 'saved' && <Saved onBack={back} onOpen={openRoom} toast={toast} />}
       {(page?.name === 'orders' || page?.name === 'sales') && <Orders key={page.name + (page.startTab || '')} user={user} startSales={page.name === 'sales'} startTab={page.startTab} onBack={back} onOpen={openRoom} toast={toast} />}
+      {page?.name === 'listing' && <ListingWizard key={page.id || 'new'} id={page.id} toast={toast} onClose={back} onDone={() => back()} />}
+      {page?.name === 'showwiz' && <ShowWizard key={page.id || 'new'} id={page.id} toast={toast} onDone={back} />}
+      {page?.name === 'hub' && <SellerHub onBack={back} nav={nav} onOpen={openRoom} toast={toast} startTab={page.tab} />}
       {page?.name === 'dashboard' && <Dashboard onBack={back} onOpen={openRoom} onSales={() => nav('sales')} toast={toast} />}
       {page?.name === 'seller' && <SellerPage key={page.id} me={user.id} sellerId={page.id} onBack={back} onOpen={openRoom} onChat={openChat} toast={toast} />}
       {page?.name === 'address' && <Address onBack={back} toast={toast} />}
@@ -106,7 +116,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       )}
 
       {sellOpen && <SellSheet onClose={() => setSellOpen(false)} onPick={pickSell} />}
-      {onboard && <Onboarding toast={toast} onClose={() => setOnboard(null)} onDone={(u) => { setUser(u); const k = onboard; setOnboard(null); toast('You can sell now'); if (k === 'live') nav('sell', { live: true }); else if (k === 'list') nav('sell'); else if (k === 'hub') nav('dashboard'); else nav('dashboard'); }} />}
+      {onboard && <Onboarding toast={toast} onClose={() => setOnboard(null)} onDone={(u) => { setUser(u); const k = onboard; setOnboard(null); toast('You can sell now'); openSell(k); }} />}
       {roomId && <Room key={roomId} id={roomId} user={user} toast={toast} autoStart={autoStream} onBack={closeRoom} onPay={() => fromRoom('orders')} onSeller={(id) => fromRoom('seller', { id })} onChat={(id, n) => fromRoom('chat', { id, peerName: n })} />}
       {msg && <div className="toast" role="status" style={page ? { bottom: 'calc(var(--safe-bottom) + 90px)' } : undefined}>{msg}</div>}
     </>
