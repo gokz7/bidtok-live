@@ -47,7 +47,7 @@ export default function Settings({ onBack, onNav, onLogout, toast }) {
         <div className="wcard"><Row icon={Headphones} label="Help Centre" onClick={() => setHelp(true)} /></div>
         <div className="set-h">Login</div>
         <div className="wcard"><Row icon={LogOut} label="Log out" onClick={onLogout} /></div>
-        <div className="set-ver"><Info size={13} style={{ verticalAlign: -2 }} /> BidTok.live v9</div>
+        <div className="set-ver"><Info size={13} style={{ verticalAlign: -2 }} /> BidTok.live v10.1</div>
       </div>
       {help && <HelpSheet onClose={() => setHelp(false)} />}
       {pw && (

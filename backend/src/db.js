@@ -241,6 +241,7 @@ CREATE TABLE IF NOT EXISTS password_resets (
 );
 
 -- order tracking (works on databases created before this version too)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS seller_profile TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipped_at BIGINT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivered_at BIGINT;
 

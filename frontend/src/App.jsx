@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Home, Compass, MessageSquare, User } from 'lucide-react';
+import { Home, Search, PlusCircle, MessageSquareHeart, CircleUserRound } from 'lucide-react';
 import { api, getToken, setToken, connectSocket, disconnectSocket } from './api.js';
 import { ShopProvider, useShop } from './store.jsx';
 import Auth from './screens/Auth.jsx';
 import Discover from './screens/Discover.jsx';
 import Room from './screens/Room.jsx';
 import GoLive from './screens/GoLive.jsx';
-import Feed, { Composer } from './screens/Feed.jsx';
+import { Composer } from './screens/Feed.jsx';
+import Categories from './screens/Categories.jsx';
+import Account from './screens/Account.jsx';
+import { SellSheet, Onboarding } from './SellFlow.jsx';
 import Address from './screens/Address.jsx';
 import Settings from './screens/Settings.jsx';
 import { PageHead } from './ui.jsx';
 import Orders from './screens/Orders.jsx';
-import Profile from './screens/Profile.jsx';
 import Cart from './screens/Cart.jsx';
 import Saved from './screens/Saved.jsx';
 import Inbox from './screens/Inbox.jsx';
@@ -29,13 +31,16 @@ function takeLotParam() {
   return null;
 }
 
-function Shell({ user, onLogout, toast, msg }) {
+function Shell({ user, setUser, onLogout, toast, msg }) {
   const { unread, dmUnread } = useShop();
   const [tab, setTab] = useState('discover');
   const [stack, setStack] = useState([]); // overlay pages, last = on top: {name, ...props}
   const page = stack[stack.length - 1] || null;
   const [roomId, setRoomId] = useState(() => takeLotParam());
   const [autoStream, setAutoStream] = useState(false);
+  const [sellOpen, setSellOpen] = useState(false);
+  const [onboard, setOnboard] = useState(null); // null | the sell action to continue with after onboarding
+  const [cat0, setCat0] = useState('All');
 
   const openRoom = (id) => setRoomId(id);
   const closeRoom = () => { setRoomId(null); setAutoStream(false); };
@@ -46,9 +51,16 @@ function Shell({ user, onLogout, toast, msg }) {
   const fromRoom = (name, props) => { closeRoom(); nav(name, props); };
   const openChat = (id, peerName) => nav('chat', { id, peerName });
   const openSeller = (id) => nav('seller', { id });
+  const pickSell = (k) => {
+    setSellOpen(false);
+    if (user.role !== 'seller') { setOnboard(k); return; }
+    if (k === 'live') nav('sell', { live: true });
+    else if (k === 'list') nav('sell');
+    else nav('dashboard');
+  };
   const NavBtn = ({ id, icon: Icon, label, dot }) => (
-    <button className={tab === id ? 'on' : ''} onClick={() => { setTab(id); window.scrollTo(0, 0); }} aria-current={tab === id ? 'page' : undefined}>
-      <Icon size={25} strokeWidth={tab === id ? (id === 'feed' ? 2.8 : 2.2) : 1.8} fill={tab === id && id !== 'feed' ? 'currentColor' : 'none'} />{label}
+    <button className={tab === id ? 'on' : ''} onClick={() => { setTab(id); if (id === 'discover') setCat0('All'); window.scrollTo(0, 0); }} aria-current={tab === id ? 'page' : undefined}>
+      <Icon size={25} strokeWidth={tab === id ? 2.2 : 1.8} fill={tab === id ? 'currentColor' : 'none'} />{label}
       {dot && <span className="reddot" aria-label="New" />}
     </button>
   );
@@ -70,28 +82,31 @@ function Shell({ user, onLogout, toast, msg }) {
       )}
       {page?.name === 'post' && (
         <div className="app flush"><PageHead title="Create a post" onBack={back} />
-          <Composer user={user} toast={toast} onClose={back} onPosted={() => { back(); setTab('feed'); toast('Posted'); }} />
+          <Composer user={user} toast={toast} onClose={back} onPosted={() => { back(); setTab('discover'); toast('Posted'); }} />
         </div>
       )}
       {page?.name === 'chat' && <Chat key={page.id} me={user.id} peerId={page.id} peerName={page.peerName} onBack={back} toast={toast} />}
 
       {!page && (
         <>
-          <div className={'app ' + (tab === 'feed' ? 'dark' : 'grey')}>
-            {tab === 'discover' && <Discover onOpen={openRoom} />}
-            {tab === 'feed' && <Feed user={user} toast={toast} onOpenRoom={openRoom} onNav={nav} onSearch={() => setTab('discover')} />}
+          <div className="app">
+            {tab === 'discover' && <Discover key={cat0} cat0={cat0} onOpen={openRoom} onNav={(t) => (t === 'cart' ? nav('cart') : setTab(t))} />}
+            {tab === 'categories' && <Categories onPick={(c) => { setCat0(c); setTab('discover'); window.scrollTo(0, 0); }} />}
             {tab === 'inbox' && <Inbox onOpenLot={openRoom} onOrders={(sales) => nav(sales && user.role === 'seller' ? 'sales' : 'orders')} onChat={openChat} />}
-            {tab === 'profile' && <Profile user={user} onNav={nav} onOpen={openRoom} toast={toast} />}
+            {tab === 'profile' && <Account user={user} onNav={nav} onLogout={onLogout} onOnboard={() => setOnboard('hub')} toast={toast} />}
           </div>
-          <nav className={'nav' + (tab === 'feed' ? ' dark' : '')}>
+          <nav className="nav">
             <NavBtn id="discover" icon={Home} label="Home" />
-            <NavBtn id="feed" icon={Compass} label="Explore" />
-            <NavBtn id="inbox" icon={MessageSquare} label="Inbox" dot={unread + dmUnread > 0} />
-            <NavBtn id="profile" icon={User} label="Profile" />
+            <NavBtn id="categories" icon={Search} label="Categories" />
+            <button onClick={() => setSellOpen(true)}><PlusCircle size={25} strokeWidth={1.8} />Sell</button>
+            <NavBtn id="inbox" icon={MessageSquareHeart} label="Activity" dot={unread + dmUnread > 0} />
+            <NavBtn id="profile" icon={CircleUserRound} label="Account" />
           </nav>
         </>
       )}
 
+      {sellOpen && <SellSheet onClose={() => setSellOpen(false)} onPick={pickSell} />}
+      {onboard && <Onboarding toast={toast} onClose={() => setOnboard(null)} onDone={(u) => { setUser(u); const k = onboard; setOnboard(null); toast('You can sell now'); if (k === 'live') nav('sell', { live: true }); else if (k === 'list') nav('sell'); else if (k === 'hub') nav('dashboard'); else nav('dashboard'); }} />}
       {roomId && <Room key={roomId} id={roomId} user={user} toast={toast} autoStart={autoStream} onBack={closeRoom} onPay={() => fromRoom('orders')} onSeller={(id) => fromRoom('seller', { id })} onChat={(id, n) => fromRoom('chat', { id, peerName: n })} />}
       {msg && <div className="toast" role="status" style={page ? { bottom: 'calc(var(--safe-bottom) + 90px)' } : undefined}>{msg}</div>}
     </>
@@ -125,7 +140,7 @@ export default function App() {
   if (!user) return <Auth onLogin={login} />;
   return (
     <ShopProvider key={user.id} toast={toast}>
-      <Shell user={user} onLogout={logout} toast={toast} msg={msg} />
+      <Shell user={user} setUser={setUser} onLogout={logout} toast={toast} msg={msg} />
     </ShopProvider>
   );
 }

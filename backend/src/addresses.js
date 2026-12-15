@@ -16,7 +16,7 @@ function clean(b) {
     city: String(b?.city || '').trim(), state: String(b?.state || '').trim(), pincode: String(b?.pincode || '').trim(),
   };
   if (f.name.length < 2 || f.name.length > 60) throw new HttpError(400, 'Enter the full name (2 to 60 characters)');
-  if (!/^[6-9]\d{9}$/.test(f.phone)) throw new HttpError(400, 'Enter a valid 10-digit mobile number');
+  if (b?.kind !== 'return' && !/^[6-9]\d{9}$/.test(f.phone)) throw new HttpError(400, 'Enter a valid 10-digit mobile number');
   if (!/^[1-9]\d{5}$/.test(f.pincode)) throw new HttpError(400, 'Enter a valid 6-digit PIN code');
   if (f.line1.length < 5 || f.line1.length > 120) throw new HttpError(400, 'Enter the house, street and area (5 to 120 characters)');
   if (f.line2.length > 120) throw new HttpError(400, 'Landmark is too long');

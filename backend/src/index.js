@@ -106,7 +106,7 @@ function view(a) {
     bidCount: a.bid_count, sellerRating: a.seller_rating ? Math.round(Number(a.seller_rating) * 10) / 10 : null, sellerReviews: Number(a.seller_reviews || 0), viewers: viewers(a.id), streaming: streaming.has(a.id), imageUrl: a.image_url || null, videoUrl: a.video_url || null,
   };
 }
-const publicUser = (u) => ({ id: u.id, username: u.username, email: u.email, role: u.role, paddle: paddle(u.id) });
+const publicUser = (u) => ({ id: u.id, username: u.username, email: u.email, role: u.role, paddle: paddle(u.id), onboarded: !!u.seller_profile });
 const sign = (u) => jwt.sign({ uid: u.id }, JWT_SECRET, { expiresIn: '30d' });
 
 async function userFromToken(token) {
@@ -271,6 +271,21 @@ app.post('/api/auth/reset', rateLimit('reset', 10, 3_600_000, emailKey), h(async
 }));
 
 app.get('/api/me', auth, h((req) => publicUser(req.user)));
+
+// Becoming a seller (Whatnot-style onboarding): any account can sell once it has answered these and saved a return address.
+const OB = {
+  type: ['individual', 'business'],
+  revenue: ['none', 'lt1k', '1k-5k', '5k-20k', '20k-50k', '50k-100k', '100k-1m', '1m+'],
+  hours: ['1-2', '3-10', '11-20', '21-40', '40+'],
+};
+app.post('/api/seller/onboarding', auth, rateLimit('ob', 10, 600_000, (r) => r.user.id), h(async (req) => {
+  const { type, revenue, hours } = req.body || {};
+  if (!OB.type.includes(type) || !OB.revenue.includes(revenue) || !OB.hours.includes(hours)) throw new HttpError(400, 'Please answer every question');
+  const addrs = await listAddresses(req.user.id);
+  if (!addrs.length) throw new HttpError(400, 'Add a return address first');
+  await db.run("UPDATE users SET role = 'seller', seller_profile = ? WHERE id = ?", JSON.stringify({ type, revenue, hours, at: Date.now() }), req.user.id);
+  return publicUser(await db.get('SELECT * FROM users WHERE id = ?', req.user.id));
+}));
 
 app.post('/api/me/password', auth, rateLimit('pw', 5, 600_000, (r) => r.user.id), h(async (req) => {
   const { current, next } = req.body || {};

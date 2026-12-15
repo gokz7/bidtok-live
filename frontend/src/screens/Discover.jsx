@@ -1,17 +1,32 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Search, X, Flame, SlidersHorizontal, PackageSearch, Eye, Radio } from 'lucide-react';
+import { Search, X, Flame, SlidersHorizontal, PackageSearch, Bell, MessageSquareText, ShoppingCart } from 'lucide-react';
 import { api, getSocket, mediaUrl } from '../api.js';
-import { useNow, CATEGORIES, Sheet, Empty, money } from '../ui.jsx';
-import CatIcon from '../CatIcon.jsx';
-import { ProductCard, CardSkeletons } from '../Card.jsx';
+import { useNow, CATEGORIES, CAT_EMOJI, Sheet, Empty, money, clock, Avatar } from '../ui.jsx';
+import { CardSkeletons } from '../Card.jsx';
 
 const SORTS = [['rec', 'Recommended'], ['end', 'Ending soon'], ['low', 'Price: low to high'], ['high', 'Price: high to low'], ['bids', 'Most bids']];
 const EMPTY_F = { min: '', max: '', buyNow: false, streaming: false, ended: false };
 
-export default function Discover({ onOpen }) {
+function ShowCard({ a, left, onOpen }) {
+  const live = a.status === 'active';
+  const fixed = a.kind === 'fixed';
+  return (
+    <button className="show" onClick={() => onOpen(a.id)}>
+      <div className="sh-host"><Avatar name={a.sellerName} /><b>{a.sellerName}</b></div>
+      <div className="sh-media">
+        {a.imageUrl ? <img src={mediaUrl(a.imageUrl)} alt="" loading="lazy" /> : <span className="sh-emoji">{a.emoji}</span>}
+        {live && a.streaming ? <span className="livepill">Live • {a.viewers}</span> : !live ? <span className="livepill off">{fixed ? 'Sold out' : 'Ended'}</span> : !fixed ? <span className="livepill auc">{clock(left)}</span> : null}
+      </div>
+      <div className="sh-title">{a.title}</div>
+      <div className="sh-sub"><em>{a.category}</em> • {money(a.currentBid)}{fixed ? '' : a.bidCount ? ` · ${a.bidCount} bids` : ' starts'}</div>
+    </button>
+  );
+}
+
+export default function Discover({ onOpen, onNav, cat0 = 'All' }) {
   const [items, setItems] = useState(null);
   const [offset, setOffset] = useState(0);
-  const [cat, setCat] = useState('All');
+  const [cat, setCat] = useState(cat0);
   const [q, setQ] = useState('');
   const [sort, setSort] = useState('rec');
   const [f, setF] = useState(EMPTY_F);
@@ -61,61 +76,41 @@ export default function Discover({ onOpen }) {
   const streaming = (items || []).filter((a) => a.status === 'active' && a.streaming);
   const browsing = !q && cat === 'All' && sort === 'rec' && !active;
 
+  const tiles = ['All', ...CATEGORIES];
   return (
     <>
-      <div className="shop-top">
-        <form className="rsearch" onSubmit={(e) => { e.preventDefault(); e.target.querySelector('input').blur(); }}>
-          <Search size={20} />
-          <input placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" aria-label="Search products" />
+      <div className="hm-top">
+        <form className="hm-search" onSubmit={(e) => { e.preventDefault(); e.target.querySelector('input').blur(); }}>
+          <Search size={22} />
+          <input placeholder="Search BidTok" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" aria-label="Search products" />
           {q && <button type="button" className="clear" onClick={() => setQ('')} aria-label="Clear search"><X size={18} /></button>}
-          <button className="go">Search</button>
         </form>
+        <button className="hm-ic" onClick={() => onNav('inbox')} aria-label="Messages"><MessageSquareText size={26} /></button>
+        <button className="hm-ic" onClick={() => onNav('inbox')} aria-label="Notifications"><Bell size={26} /></button>
+        <button className="hm-gift" onClick={() => onNav('cart')} aria-label="Cart"><ShoppingCart size={22} /></button>
       </div>
 
-      <div className="cats">
-        {['All', ...CATEGORIES].map((c) => (
-          <button key={c} className={'cat' + (cat === c ? ' on' : '')} onClick={() => setCat(c)} aria-pressed={cat === c}>
-            <span className="ic">{c === 'All' ? <Flame size={22} /> : <CatIcon name={c} size={22} />}</span>{c}
+      <div className="tiles">
+        {tiles.map((c) => (
+          <button key={c} className={'tile2' + (cat === c ? ' on' : '')} onClick={() => setCat(c)} aria-pressed={cat === c}>
+            <b>{c === 'All' ? 'For You' : c}</b>
+            <span className="t2-img">{c === 'All' ? <Flame size={54} /> : CAT_EMOJI[c]}</span>
           </button>
         ))}
       </div>
-
-      {browsing && (
-        <>
-          <div className="sec-title"><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Radio size={18} color="var(--red)" />LIVE</span> <span className="mini">{streaming.length ? `${streaming.length} streaming now` : ''}</span></div>
-          {streaming.length === 0 ? (
-            <div className="live-empty"><b>No one is live right now</b><span>Sellers can go live with any product from Profile → Go LIVE.</span></div>
-          ) : (
-            <div className="lstrip">
-              {streaming.map((a) => (
-                <button key={a.id} className="lcard" onClick={() => onOpen(a.id)}>
-                  <div className="card-media">
-                    {a.imageUrl ? <img className="card-img" src={mediaUrl(a.imageUrl)} alt="" /> : <span>{a.emoji}</span>}
-                    <span className="badge"><i className="dot" />LIVE</span>
-                    <span className="views"><Eye size={12} /> {a.viewers}</span>
-                  </div>
-                  <div className="card-body"><div className="card-title" style={{ minHeight: 0, fontSize: 13 }}>{a.title}</div><div className="mini">@{a.sellerName} · {a.kind === 'fixed' ? money(a.currentBid) : 'Auction'}</div></div>
-                </button>
-              ))}
-            </div>
-          )}
-        </>
-      )}
 
       <div className="sortrow">
         <button className={'sortchip' + (active ? ' on' : '')} onClick={() => setSheet(true)}><SlidersHorizontal size={14} />Filter{active ? ` (${active})` : ''}</button>
         {SORTS.map(([k, l]) => <button key={k} className={'sortchip' + (sort === k ? ' on' : '')} onClick={() => setSort(k)}>{l}</button>)}
       </div>
 
-      <div className="sec-title">{q ? `Results for "${q}"` : cat === 'All' ? 'Trending now' : cat} <span className="mini">{items ? `${shown.length} item${shown.length === 1 ? '' : 's'}` : ''}</span></div>
-
       {err && <div className="error">{err}</div>}
       {!items && !err && <CardSkeletons />}
       {items && shown.length === 0 && !err && (
-        <Empty icon={PackageSearch} title="No products found" text="Try a different search, or clear your filters."
+        <Empty icon={PackageSearch} title="No shows found" text="Try a different search, or clear your filters."
           action={(q || cat !== 'All' || active) && <button className="btn btn-ghost btn-sm" onClick={() => { setQ(''); setCat('All'); setF(EMPTY_F); setSort('rec'); }}>Clear all</button>} />
       )}
-      <div className="grid">{shown.map((a, i) => <ProductCard key={a.id} a={a} delay={i} left={a.endsAt - clock0} onOpen={onOpen} />)}</div>
+      <div className="shows">{shown.map((a) => <ShowCard key={a.id} a={a} left={a.endsAt - clock0} onOpen={onOpen} />)}</div>
 
       {sheet && <FilterSheet f={f} onApply={(n) => { setF(n); setSheet(false); }} onClose={() => setSheet(false)} />}
     </>

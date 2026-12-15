@@ -78,5 +78,14 @@ r = await call('DELETE', `/api/addresses/${a2}`, buyer.t);
 r = await call('GET', '/api/addresses', buyer.t);
 check('deleting the default promotes another', r.data.addresses.length === 1 && r.data.addresses[0].isDefault === true);
 
+// ---------- seller onboarding ----------
+const ob = await call('POST', '/api/auth/register', null, { username: 'newsell' + Date.now() % 100000, email: `ns${Date.now()}@t.com`, password: 'demo1234', role: 'buyer' });
+const nb = ob.data.token;
+r = await call('GET', '/api/me', nb); check('new account starts as buyer, not onboarded', r.data.role === 'buyer' && r.data.onboarded === false);
+r = await call('POST', '/api/seller/onboarding', nb, { type: 'individual', revenue: 'none', hours: '1-2' }); check('onboarding needs a return address', r.status === 400);
+await call('POST', '/api/addresses', nb, good);
+r = await call('POST', '/api/seller/onboarding', nb, { type: 'bogus', revenue: 'none', hours: '1-2' }); check('bad answers refused', r.status === 400);
+r = await call('POST', '/api/seller/onboarding', nb, { type: 'individual', revenue: 'none', hours: '1-2' }); check('onboarding makes a seller', r.status === 200 && r.data.role === 'seller' && r.data.onboarded === true);
+
 console.log(failed ? `\n${failed} FAILED` : '\nALL CHECKS PASSED');
 process.exit(failed ? 1 : 0);
