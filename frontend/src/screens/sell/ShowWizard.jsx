@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowUp, ArrowDown, X, Plus, Check } from 'lucide-react';
 import { api, mediaUrl } from '../../api.js';
 import { Sheet, money } from '../../ui.jsx';
-import { Wizard, Field, Choice, Toggle, MediaPicker, SummaryRow, Problems, isVideo } from './kit.jsx';
+import { Wizard, Field, Choice, TimePicker, Toggle, MediaPicker, SummaryRow, Problems, isVideo } from './kit.jsx';
 import ListingWizard from './ListingWizard.jsx';
 
 const STEPS = ['Details', 'Date & time', 'Products', 'Settings', 'Review'];
@@ -10,7 +10,6 @@ const REPEATS = [{ value: 'none', label: 'Does not repeat' }, { value: 'daily', 
 const durLabel = (m) => (m < 60 ? `${m} minutes` : m === 60 ? '1 hour' : m === 90 ? '1 hour 30 min' : `${m / 60} hours`);
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240, 360].map((m) => ({ value: m, label: durLabel(m) }));
 const VIS = [{ value: 'public', label: 'Public. Anyone can find and follow it' }, { value: 'unlisted', label: 'Unlisted. Only people with the link' }];
-const TIMES = Array.from({ length: 96 }, (_, i) => { const h = Math.floor(i / 4), m = (i % 4) * 15; return { value: h * 60 + m, label: new Date(2000, 0, 1, h, m).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }).toUpperCase() }; });
 const FMT = { auction: 'Auction', buy_now: 'Buy It Now', giveaway: 'Giveaway' };
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -124,7 +123,7 @@ export default function ShowWizard({ id, onClose, onDone, toast }) {
               <h1 className="wz-h">Date and time</h1>
               <div className="two">
                 <Field label="Date" error={err(1, /date/i)}><input className="input" type="date" min={minDate} value={f.date} onChange={(e) => set({ date: e.target.value })} /></Field>
-                <Choice label="Start time" value={f.time} options={TIMES} onChange={(time) => set({ time })} placeholder="Pick a time" />
+                <TimePicker label="Start time" value={f.time} onChange={(time) => set({ time })} />
               </div>
               {at ? <div className={'note' + (at < Date.now() + 5 * 60_000 ? ' bad' : '')}>{nice(at)} · {tz}{at < Date.now() + 5 * 60_000 ? '. Pick a time at least 5 minutes from now.' : ''}</div> : null}
               <Choice label="Repeat show" value={f.repeat} options={REPEATS} onChange={(repeat) => set({ repeat })} hint="Repeating creates separate shows you can edit or cancel one at a time." />

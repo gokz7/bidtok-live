@@ -71,6 +71,61 @@ export function Choice({ label, value, options, onChange, placeholder = 'Select.
   );
 }
 
+// Alarm-style time picker: three scroll wheels (hour, minute, AM/PM). value = minutes since midnight.
+const ITEM = 44;
+function Wheel({ items, index, onIndex }) {
+  const ref = useRef(null);
+  const t = useRef(null);
+  useEffect(() => { if (ref.current) ref.current.scrollTop = index * ITEM; }, []); // eslint-disable-line
+  const onScroll = () => {
+    clearTimeout(t.current);
+    t.current = setTimeout(() => {
+      const i = Math.max(0, Math.min(items.length - 1, Math.round(ref.current.scrollTop / ITEM)));
+      ref.current.scrollTo({ top: i * ITEM, behavior: 'smooth' });
+      onIndex(i);
+    }, 90);
+  };
+  return (
+    <div className="wheel" ref={ref} onScroll={onScroll}>
+      <div style={{ height: ITEM * 2 }} />
+      {items.map((l, i) => <div key={l} className={'wheel-i' + (i === index ? ' on' : '')} onClick={() => { ref.current.scrollTo({ top: i * ITEM, behavior: 'smooth' }); onIndex(i); }}>{l}</div>)}
+      <div style={{ height: ITEM * 2 }} />
+    </div>
+  );
+}
+export function TimePicker({ label, value, onChange, error }) {
+  const [open, setOpen] = useState(false);
+  const base = value ?? 20 * 60;
+  const [h24, setH24] = useState(Math.floor(base / 60));
+  const [m, setM] = useState(base % 60);
+  const hh = h24 % 12 === 0 ? 12 : h24 % 12;
+  const pm = h24 >= 12;
+  const fmt = (v) => { const h = Math.floor(v / 60), mi = v % 60; return `${h % 12 === 0 ? 12 : h % 12}:${String(mi).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`; };
+  const setHour = (h12) => setH24((pm ? 12 : 0) + (h12 % 12));
+  const setAp = (p) => setH24((h24 % 12) + (p ? 12 : 0));
+  const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1));
+  const MINS = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+  return (
+    <div className="fld">
+      <span className="fld-l"><b>{label}</b></span>
+      <button type="button" className={'fld-btn' + (value == null ? ' ph' : '')} onClick={() => { const b = value ?? 20 * 60; setH24(Math.floor(b / 60)); setM(b % 60); setOpen(true); }}>{value == null ? 'Set a time' : fmt(value)}<ChevronRight size={18} /></button>
+      {error ? <span className="fld-e">{error}</span> : null}
+      {open && (
+        <Sheet title={label} onClose={() => setOpen(false)}>
+          <div className="wheels">
+            <div className="wheel-band" />
+            <Wheel items={HOURS} index={hh - 1} onIndex={(i) => setHour(i + 1)} />
+            <div className="wheel-colon">:</div>
+            <Wheel items={MINS} index={m} onIndex={setM} />
+            <Wheel items={['AM', 'PM']} index={pm ? 1 : 0} onIndex={(i) => setAp(i === 1)} />
+          </div>
+          <button className="btn btn-accent btn-block" style={{ marginTop: 14, minHeight: 50, borderRadius: 999 }} onClick={() => { onChange(h24 * 60 + m); setOpen(false); }}>Done</button>
+        </Sheet>
+      )}
+    </div>
+  );
+}
+
 export function Toggle({ label, sub, on, onChange, disabled }) {
   return (
     <button type="button" className="tgl" onClick={() => !disabled && onChange(!on)} aria-pressed={on} disabled={disabled}>

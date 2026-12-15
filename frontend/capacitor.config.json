@@ -1,6 +1,6 @@
 {
   "appId": "com.bidtok.live",
-  "appName": "BidTok",
+  "appName": "Wowbid",
   "webDir": "dist",
   "server": { "androidScheme": "https" },
   "backgroundColor": "#FFFFFF"

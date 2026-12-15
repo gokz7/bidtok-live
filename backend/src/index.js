@@ -451,7 +451,7 @@ app.post('/api/orders/:id/pay-intent', auth, ha(async (req) => {
   if (!razorpayEnabled()) throw new HttpError(409, 'Razorpay is not configured on this server');
   const rzpId = await createRazorpayOrder(o);
   await db.run('UPDATE orders SET razorpay_order_id = ? WHERE id = ? AND status = ?', rzpId, o.id, 'pending_payment');
-  return { keyId: publicKeyId(), orderId: rzpId, amount: o.price * 100, currency: 'INR', name: 'BidTok.live', description: o.title };
+  return { keyId: publicKeyId(), orderId: rzpId, amount: o.price * 100, currency: 'INR', name: 'Wowbid', description: o.title };
 }));
 
 // Step 2 (Razorpay): verify the signature on the server before marking the order paid.
@@ -657,4 +657,4 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'Server error' });
 });
 
-server.listen(PORT, () => console.log(`BidTok backend on http://localhost:${PORT} (db: ${dbMode}, payments: ${razorpayEnabled() ? 'razorpay' : 'simulated'})`));
+server.listen(PORT, () => console.log(`Wowbid backend on http://localhost:${PORT} (db: ${dbMode}, payments: ${razorpayEnabled() ? 'razorpay' : 'simulated'})`));

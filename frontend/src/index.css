@@ -1,4 +1,4 @@
-/* BidTok.live: TikTok Shop look.
+/* Wowbid: TikTok Shop look.
    White base, TikTok red #FE2C55 for the single accent, cyan #25F4EE only as the nav-button edge.
    Typeface: TikTok Sans (open source, SIL OFL), self-hosted so the APK works offline. */
 :root {
@@ -842,3 +842,20 @@ input[type='date'].input { color-scheme: dark; }
 .wlot .grow b { text-transform: none; letter-spacing: 0; color: #fff; }
 .wlot em { text-transform: none; letter-spacing: 0; }
 .wlot { gap: 8px; padding: 10px 8px; } .wlot > button { width: 30px; height: 30px; } .wlot .grow em { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .wlot-n { width: 22px; font-size: 13px; }
+
+/* ---- v11.1: alarm-style time wheels and opening screen ---- */
+.wheels { position: relative; display: flex; justify-content: center; align-items: stretch; gap: 4px; height: 220px; margin-top: 4px; }
+.wheel-band { position: absolute; left: 8px; right: 8px; top: 88px; height: 44px; background: rgba(254, 228, 19, 0.16); border-radius: 12px; pointer-events: none; }
+.wheel { width: 84px; height: 220px; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
+.wheel::-webkit-scrollbar { display: none; }
+.wheel-i { height: 44px; display: grid; place-items: center; scroll-snap-align: center; font-size: 22px; font-weight: 600; color: #8d8d91; cursor: pointer; } .wheel-i.on { color: #fff; font-weight: 800; font-size: 26px; }
+.wheel-colon { align-self: center; font-size: 26px; font-weight: 800; color: #fff; }
+.splash { position: fixed; inset: 0; z-index: 300; background: #fee413; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.4s ease; }
+.splash.out { opacity: 0; pointer-events: none; }
+.sp-item { position: absolute; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.18)); animation: spfloat 3s ease-in-out infinite, spin 0.6s ease both; }
+@keyframes spfloat { 0%, 100% { transform: translateY(0) rotate(-6deg); } 50% { transform: translateY(-14px) rotate(6deg); } }
+@keyframes spin { from { opacity: 0; scale: 0.3; } to { opacity: 1; scale: 1; } }
+.sp-logo { width: 118px; height: 118px; border-radius: 34px; background: #231f20; color: #fee413; display: grid; place-items: center; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); animation: logopop 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both; z-index: 1; }
+@keyframes logopop { from { transform: scale(0.2) rotate(-25deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.sp-name { z-index: 1; margin-top: 16px; font-size: 34px; font-weight: 900; letter-spacing: -0.5px; color: #231f20; animation: fade 0.6s 0.3s both; }
+.sp-pill { z-index: 1; margin-top: 14px; padding: 9px 22px; border: 2px solid #231f20; border-radius: 999px; font-weight: 800; color: #231f20; animation: fade 0.6s 0.5s both; }

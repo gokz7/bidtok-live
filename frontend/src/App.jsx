@@ -12,6 +12,7 @@ import Account from './screens/Account.jsx';
 import { SellSheet, Onboarding } from './SellFlow.jsx';
 import ListingWizard from './screens/sell/ListingWizard.jsx';
 import ShowWizard from './screens/sell/ShowWizard.jsx';
+import Splash from './Splash.jsx';
 import SellerHub from './screens/sell/SellerHub.jsx';
 import Address from './screens/Address.jsx';
 import Settings from './screens/Settings.jsx';
@@ -126,6 +127,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
 export default function App() {
   const [user, setUser] = useState(null);
   const [booting, setBooting] = useState(true);
+  const [splash, setSplash] = useState(true);
   const [msg, setMsg] = useState('');
   const timer = useRef(null);
 
@@ -146,10 +148,12 @@ export default function App() {
   function login(token, u) { setToken(token); connectSocket(); setUser(u); }
   function logout() { setToken(null); disconnectSocket(); setUser(null); }
 
-  if (booting) return <div className="app"><div className="empty" style={{ paddingTop: '30vh' }}>Loading...</div></div>;
-  if (!user) return <Auth onLogin={login} />;
+  const splashEl = splash ? <Splash onDone={() => setSplash(false)} /> : null;
+  if (booting) return <>{splashEl}<div className="app"><div className="empty" style={{ paddingTop: '30vh' }}>Loading...</div></div></>;
+  if (!user) return <>{splashEl}<Auth onLogin={login} /></>;
   return (
     <ShopProvider key={user.id} toast={toast}>
+      {splashEl}
       <Shell user={user} setUser={setUser} onLogout={logout} toast={toast} msg={msg} />
     </ShopProvider>
   );

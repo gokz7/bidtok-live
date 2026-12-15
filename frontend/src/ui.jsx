@@ -115,7 +115,7 @@ export function Confirm({ title, text, ok = 'Confirm', onYes, onNo }) {
 // Share a lot: the phone's share sheet if there is one, otherwise copy the link.
 export async function shareLot(a, toast) {
   const url = a.id ? `${SITE_URL}/?lot=${a.id}` : SITE_URL;
-  const data = { title: a.title, text: `${a.title} on BidTok.live`, url };
+  const data = { title: a.title, text: `${a.title} on Wowbid`, url };
   try {
     if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) { await navigator.share(data); return; }
   } catch (e) {

@@ -30,7 +30,7 @@ export default function Account({ user, onNav, onLogout, onOnboard, toast }) {
           </>
         ) : (
           <>
-            <div><b>Start selling on BidTok</b><span>Answer a few questions and add a return address. It takes a minute.</span></div>
+            <div><b>Start selling on Wowbid</b><span>Answer a few questions and add a return address. It takes a minute.</span></div>
             <button className="btn btn-accent btn-sm" onClick={onOnboard}>Get started</button>
           </>
         )}

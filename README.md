@@ -1,4 +1,4 @@
-# BidTok.live
+# Wowbid
 
 Live-auction + social-feed prototype combining Whatnot-style auctions (timed bidding, anti-snipe, Buy Now)
 with a TikTok-Shop/Instagram-style discovery grid and feed. Node + Express + Socket.IO + Postgres backend,

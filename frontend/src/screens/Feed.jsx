@@ -119,7 +119,7 @@ function PostCard({ post, onChange, onDelete, onOpenRoom, toast }) {
         </div>
         <button onClick={(e) => { e.stopPropagation(); like(); }} aria-label="Like" className={post.liked ? 'liked' : ''}><Heart size={32} fill={post.liked ? 'currentColor' : 'none'} /><span className="num">{post.likes}</span></button>
         <button onClick={(e) => { e.stopPropagation(); toggleComments(); }} aria-label="Comments"><MessageCircle size={32} /><span className="num">{post.comments}</span></button>
-        <button onClick={(e) => { e.stopPropagation(); shareLot(post.auction || { title: post.caption || 'BidTok post' }, toast); }} aria-label="Share"><Share2 size={30} /><span>Share</span></button>
+        <button onClick={(e) => { e.stopPropagation(); shareLot(post.auction || { title: post.caption || 'Wowbid post' }, toast); }} aria-label="Share"><Share2 size={30} /><span>Share</span></button>
         {post.isMine && <button onClick={(e) => { e.stopPropagation(); remove(); }} aria-label="Delete post"><Trash2 size={28} /><span>{confirmDel ? 'Tap again' : 'Delete'}</span></button>}
       </div>
 
