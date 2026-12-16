@@ -82,5 +82,8 @@ r = await call('POST', `/api/shows/${show2.id}/start`, S); check('the next show 
 r = await call('GET', '/api/shows?tab=live', S); check('Live tab shows the running show', r.data.counts.live === 1);
 r = await call('GET', '/api/shows?tab=past', S); check('Past tab shows the ended show', r.data.counts.past >= 1);
 
+r = await call('GET', '/api/me/bids', B);
+check('my bids lists lots I bid on with my state', r.data.bids.some((x) => x.auction.title === 'Sudden death sneaker' && x.state === 'won' && x.mine === 1050), JSON.stringify(r.data.bids.map((x) => x.state)));
+r = await call('GET', '/api/me/bids', B1); check('another user does not see my bids', r.data.bids.every((x) => x.auction.title !== 'Sudden death sneaker'));
 console.log(failed ? `\n${failed} FAILED` : '\nALL CHECKS PASSED');
 process.exit(failed ? 1 : 0);

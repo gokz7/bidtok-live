@@ -17,7 +17,8 @@
     "test:fixed": "node test/fixed.mjs",
     "test:social": "node test/social.mjs",
     "test:sell": "node test/sell.mjs",
-    "test:show": "node test/show.mjs"
+    "test:show": "node test/show.mjs",
+    "test:admin": "node test/admin.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

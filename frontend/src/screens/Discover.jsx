@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Search, X, Flame, SlidersHorizontal, PackageSearch, Bell, MessageSquareText, ShoppingCart } from 'lucide-react';
 import { api, getSocket, mediaUrl } from '../api.js';
-import { useNow, CATEGORIES, CAT_EMOJI, Sheet, Empty, money, clock, Avatar } from '../ui.jsx';
+import { useNow, CATEGORIES, CatImg, Sheet, Empty, money, clock, Avatar } from '../ui.jsx';
 import { CardSkeletons } from '../Card.jsx';
 
 const SORTS = [['rec', 'Recommended'], ['end', 'Ending soon'], ['low', 'Price: low to high'], ['high', 'Price: high to low'], ['bids', 'Most bids']];
@@ -14,7 +14,7 @@ function ShowCard({ a, left, onOpen }) {
     <button className="show" onClick={() => onOpen(a.id)}>
       <div className="sh-host"><Avatar name={a.sellerName} /><b>{a.sellerName}</b></div>
       <div className="sh-media">
-        {a.imageUrl ? <img src={mediaUrl(a.imageUrl)} alt="" loading="lazy" /> : <span className="sh-emoji">{a.emoji}</span>}
+        {a.imageUrl ? <img src={mediaUrl(a.imageUrl)} alt="" loading="lazy" /> : <CatImg c={a.category} size={84} />}
         {live && a.streaming ? <span className="livepill">Live • {a.viewers}</span> : !live ? <span className="livepill off">{fixed ? 'Sold out' : 'Ended'}</span> : !fixed ? <span className="livepill auc">{clock(left)}</span> : null}
       </div>
       <div className="sh-title">{a.title}</div>
@@ -23,11 +23,11 @@ function ShowCard({ a, left, onOpen }) {
   );
 }
 
-export default function Discover({ onOpen, onNav, cat0 = 'All' }) {
+export default function Discover({ onOpen, onNav, cat0 = 'All', q0 = '' }) {
   const [items, setItems] = useState(null);
   const [offset, setOffset] = useState(0);
   const [cat, setCat] = useState(cat0);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(q0);
   const [sort, setSort] = useState('rec');
   const [f, setF] = useState(EMPTY_F);
   const [sheet, setSheet] = useState(false);
@@ -94,12 +94,12 @@ export default function Discover({ onOpen, onNav, cat0 = 'All' }) {
         {tiles.map((c) => (
           <button key={c} className={'tile2' + (cat === c ? ' on' : '')} onClick={() => setCat(c)} aria-pressed={cat === c}>
             <b>{c === 'All' ? 'For You' : c}</b>
-            <span className="t2-img">{c === 'All' ? <Flame size={54} /> : CAT_EMOJI[c]}</span>
+            <span className="t2-img">{c === 'All' ? <Flame size={54} /> : <CatImg c={c} size={54} />}</span>
           </button>
         ))}
       </div>
 
-      <div className="sortrow">
+      <div className="sortrow hm-sortrow">
         <button className={'sortchip' + (active ? ' on' : '')} onClick={() => setSheet(true)}><SlidersHorizontal size={14} />Filter{active ? ` (${active})` : ''}</button>
         {SORTS.map(([k, l]) => <button key={k} className={'sortchip' + (sort === k ? ' on' : '')} onClick={() => setSort(k)}>{l}</button>)}
       </div>

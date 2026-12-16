@@ -14,6 +14,7 @@ import ListingWizard from './screens/sell/ListingWizard.jsx';
 import ShowWizard from './screens/sell/ShowWizard.jsx';
 import Splash from './Splash.jsx';
 import LiveBar from './LiveBar.jsx';
+import Activity from './screens/Activity.jsx';
 import { stopHostStream } from './Stream.jsx';
 import SellerHub from './screens/sell/SellerHub.jsx';
 import Address from './screens/Address.jsx';
@@ -26,6 +27,7 @@ import Inbox from './screens/Inbox.jsx';
 import Chat from './screens/Chat.jsx';
 import SellerPage from './screens/SellerPage.jsx';
 import Dashboard from './screens/Dashboard.jsx';
+import Admin from './screens/Admin.jsx';
 
 // ?lot=ID in the URL (a shared product link) opens that product after login
 function takeLotParam() {
@@ -47,6 +49,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
   const [sellOpen, setSellOpen] = useState(false);
   const [onboard, setOnboard] = useState(null); // null | the sell action to continue with after onboarding
   const [cat0, setCat0] = useState('All');
+  const [q0, setQ0] = useState('');
 
   const openRoom = (id) => setRoomId(id);
   // run a scheduled show: start it, open its first lot with the camera ready
@@ -93,6 +96,12 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
 
   return (
     <>
+      {page?.name === 'inbox' && (
+        <div className="app flush">
+          <PageHead title="Inbox" onBack={back} />
+          <Inbox onOpenLot={(id) => { back(); openRoom(id); }} onOrders={(sales) => swap(sales && user.role === 'seller' ? 'sales' : 'orders')} onChat={openChat} />
+        </div>
+      )}
       {page?.name === 'cart' && <Cart onBack={back} onOpen={openRoom} onOrders={() => swap('orders')} toast={toast} />}
       {page?.name === 'saved' && <Saved onBack={back} onOpen={openRoom} toast={toast} />}
       {(page?.name === 'orders' || page?.name === 'sales') && <Orders key={page.name + (page.startTab || '')} user={user} startSales={page.name === 'sales'} startTab={page.startTab} onBack={back} onOpen={openRoom} toast={toast} />}
@@ -101,6 +110,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       {page?.name === 'hub' && <SellerHub onBack={back} nav={nav} onOpen={openRoom} onStartShow={startShow} onOpenShow={openShow} toast={toast} startTab={page.tab} />}
       {page?.name === 'dashboard' && <Dashboard onBack={back} onOpen={openRoom} onSales={() => nav('sales')} toast={toast} />}
       {page?.name === 'seller' && <SellerPage key={page.id} me={user.id} sellerId={page.id} onBack={back} onOpen={openRoom} onChat={openChat} toast={toast} />}
+      {page?.name === 'admin' && user.admin && <Admin onBack={back} toast={toast} />}
       {page?.name === 'address' && <Address onBack={back} toast={toast} />}
       {page?.name === 'settings' && <Settings onBack={back} onNav={nav} onLogout={onLogout} toast={toast} />}
       {page?.name === 'sell' && (
@@ -119,16 +129,16 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       {!page && (
         <>
           <div className="app">
-            {tab === 'discover' && <Discover key={cat0} cat0={cat0} onOpen={openRoom} onNav={(t) => (t === 'cart' ? nav('cart') : setTab(t))} />}
-            {tab === 'categories' && <Categories onPick={(c) => { setCat0(c); setTab('discover'); window.scrollTo(0, 0); }} />}
-            {tab === 'inbox' && <Inbox onOpenLot={openRoom} onOrders={(sales) => nav(sales && user.role === 'seller' ? 'sales' : 'orders')} onChat={openChat} />}
+            {tab === 'discover' && <Discover key={cat0 + '|' + q0} cat0={cat0} q0={q0} onOpen={openRoom} onNav={(t) => (t === 'cart' || t === 'inbox' ? nav(t) : setTab(t))} />}
+            {tab === 'categories' && <Categories onCart={() => nav('cart')} onSearch={(t) => { setQ0(t); setCat0('All'); setTab('discover'); window.scrollTo(0, 0); }} onPick={(c) => { setQ0(''); setCat0(c); setTab('discover'); window.scrollTo(0, 0); }} />}
+            {tab === 'activity' && <Activity onOpen={openRoom} onOrders={() => nav('orders')} onBrowse={() => { setCat0('All'); setQ0(''); setTab('discover'); }} onCart={() => nav('cart')} />}
             {tab === 'profile' && <Account user={user} onNav={nav} onLogout={onLogout} onOnboard={() => setOnboard('hub')} toast={toast} />}
           </div>
           <nav className="nav">
             <NavBtn id="discover" icon={Home} label="Home" />
             <NavBtn id="categories" icon={Search} label="Categories" />
             <button onClick={() => setSellOpen(true)}><PlusCircle size={25} strokeWidth={1.8} />Sell</button>
-            <NavBtn id="inbox" icon={MessageSquareHeart} label="Activity" dot={unread + dmUnread > 0} />
+            <NavBtn id="activity" icon={MessageSquareHeart} label="Activity" dot={unread + dmUnread > 0} />
             <NavBtn id="profile" icon={CircleUserRound} label="Account" />
           </nav>
         </>

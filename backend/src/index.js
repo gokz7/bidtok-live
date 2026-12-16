@@ -17,7 +17,7 @@ import { setPing } from './notify.js';
 import { listAddresses, addAddress, setDefault, deleteAddress } from './addresses.js';
 import { conversations, thread, send as sendDm, dmUnread } from './messages.js';
 import {
-  toggleSave, saveIds, savedLots, checkoutCart, addReview, reviewsFor, toggleHelpful,
+  toggleSave, saveIds, savedLots, myBids, checkoutCart, addReview, reviewsFor, toggleHelpful,
   sellerOrders, setShipping, notifyPaid, inbox, unreadCount, markAllRead,
 } from './shop.js';
 import {
@@ -33,6 +33,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
 if (!process.env.JWT_SECRET) console.warn('[warn] JWT_SECRET not set, using an insecure dev default.');
 import { CATEGORIES, CONDITIONS, SUGGESTED_TAGS } from './categories.js';
 import { listProfiles, addProfile, saveListing, getListing, listListings, publishListing, deleteListing, listingProblems, saveShow, getShow, scheduleShow, cancelShow, listShows, showProblems, showConsole, startShow, startLot, endLotNow, endShow, showLiveInfo } from './sell.js';
+import { isAdminEmail, adminOnly, stats as adminStats, users as adminUsers, adminShows, adminListings, adminOrders, removeAuction, takedownShow, setSuspended } from './admin.js';
 const CLOUD = process.env.CLOUDINARY_CLOUD_NAME || '';
 const CLOUD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || '';
 // Live video (LiveKit). Without these three variables the app still works, with the old simulated stage.
@@ -109,7 +110,7 @@ function view(a) {
     bidCount: a.bid_count, sellerRating: a.seller_rating ? Math.round(Number(a.seller_rating) * 10) / 10 : null, sellerReviews: Number(a.seller_reviews || 0), viewers: viewers(a.id), streaming: streaming.has(skey(a)), showId: a.show_id || null, suddenDeath: !!a.sudden_death, imageUrl: a.image_url || null, videoUrl: a.video_url || null,
   };
 }
-const publicUser = (u) => ({ id: u.id, username: u.username, email: u.email, role: u.role, paddle: paddle(u.id), onboarded: !!u.seller_profile });
+const publicUser = (u) => ({ id: u.id, username: u.username, email: u.email, role: u.role, paddle: paddle(u.id), onboarded: !!u.seller_profile, admin: isAdminEmail(u.email) });
 const sign = (u) => jwt.sign({ uid: u.id }, JWT_SECRET, { expiresIn: '30d' });
 
 async function userFromToken(token) {
@@ -120,7 +121,8 @@ async function userFromToken(token) {
     return null;
   }
   if (!Number.isSafeInteger(uid) || uid < 1 || uid > 2_147_483_647) return null;
-  return (await db.get('SELECT * FROM users WHERE id = ?', uid)) || null;
+  const u = await db.get('SELECT * FROM users WHERE id = ?', uid);
+  return u && !u.suspended ? u : null; // a suspended account is logged out everywhere
 }
 
 const auth = async (req, _res, next) => {
@@ -229,6 +231,7 @@ app.post('/api/auth/login', rateLimit('login', 10, 600_000, (r) => `${r.ip}|${St
   const who = String(email || '').trim();
   const u = await db.get('SELECT * FROM users WHERE lower(email) = lower(?) OR lower(username) = lower(?)', who, who);
   if (!u || !(await bcrypt.compare(String(password || ''), u.password_hash))) throw new HttpError(401, 'Wrong email/username or password');
+  if (u.suspended) throw new HttpError(403, 'This account has been suspended. Please contact support.');
   return { token: sign(u), user: publicUser(u) };
 }));
 
@@ -414,6 +417,7 @@ async function afterEnd(id) {
 
 // ---------- favourites, cart, reviews, order tracking, inbox ----------
 const uid = (r) => r.user.id;
+app.get('/api/me/bids', auth, h(async (req) => ({ bids: (await myBids(req.user.id)).map((b) => ({ auction: view(b.a), mine: b.mine, state: b.state })) })));
 app.get('/api/saves', auth, h((req) => saveIds(req.user.id)));
 app.get('/api/saves/:kind', auth, h(async (req) => ({ auctions: (await savedLots(req.user.id, req.params.kind)).map(view) })));
 app.post('/api/saves/:kind/:id', auth, rateLimit('save', 120, 60_000, uid), h((req) => toggleSave(req.user.id, toId(req.params.id), req.params.kind)));
@@ -422,6 +426,32 @@ app.post('/api/cart/checkout', auth, rateLimit('checkout', 10, 60_000, uid), h((
 app.post('/api/orders/:id/review', auth, rateLimit('review', 20, 600_000, uid), h((req) => addReview(req.user.id, toId(req.params.id), req.body?.rating, req.body?.text)));
 app.get('/api/users/:id/reviews', auth, h((req) => reviewsFor(toId(req.params.id), req.user.id)));
 app.post('/api/reviews/:id/helpful', auth, rateLimit('helpful', 60, 60_000, uid), h((req) => toggleHelpful(req.user.id, toId(req.params.id))));
+
+// ---------- admin panel (only emails listed in ADMIN_EMAILS) ----------
+const adm = (fn) => [auth, rateLimit('admin', 120, 60_000, (r) => r.user.id), h(async (req) => { adminOnly(req); return fn(req); })];
+app.get('/api/admin/stats', ...adm(() => adminStats()));
+app.get('/api/admin/users', ...adm(async (req) => ({ users: await adminUsers(req.query.q) })));
+app.get('/api/admin/shows', ...adm(async (req) => ({ shows: await adminShows(req.query.q) })));
+app.get('/api/admin/listings', ...adm(async (req) => ({ listings: await adminListings(req.query.q) })));
+app.get('/api/admin/orders', ...adm(async (req) => ({ orders: await adminOrders(req.query.status) })));
+app.post('/api/admin/users/:id/suspend', ...adm(async (req) => {
+  const uid = toId(req.params.id);
+  const on = req.body?.on !== false;
+  const r = await setSuspended(req.user.id, uid, on);
+  if (on) { io.in(`u:${uid}`).disconnectSockets(true); for (const id of r.closed) lotClosed(await getAuction(id)); lobbyUpdate(); }
+  return r;
+}));
+app.post('/api/admin/auctions/:id/takedown', ...adm(async (req) => { const id = toId(req.params.id); const r = await removeAuction(req.user.id, id); lotClosed(await getAuction(id)); lobbyUpdate(); return r; }));
+app.post('/api/admin/shows/:id/takedown', ...adm(async (req) => {
+  const id = toId(req.params.id);
+  const r = await takedownShow(req.user.id, id);
+  for (const a of r.closed) lotClosed(await getAuction(a));
+  streaming.delete(`s${id}`);
+  io.to(sroom(id)).emit('stream_state', { showId: id, on: false });
+  io.to(sroom(id)).emit('show_ended', { showId: id });
+  lobbyUpdate();
+  return r;
+}));
 
 const sellerOnly = (req) => { if (req.user.role !== 'seller') throw new HttpError(403, 'Seller accounts only'); };
 

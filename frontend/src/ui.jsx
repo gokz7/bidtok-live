@@ -25,6 +25,13 @@ export const CATEGORIES = [
   'Toys & Hobbies', 'Books & Movies', 'Comics', 'Anime & Manga', 'Antiques & Vintage', 'Coins & Money',
   'Art & Handmade', 'Baby & Kids', 'Outdoors & Sports', 'Pets', 'Food & Drink', 'Cars & Bikes',
 ];
+// 3D category pictures (Microsoft Fluent Emoji, MIT licence, see THIRD_PARTY_NOTICES.md). Emoji is the fallback.
+export const catSlug = (c) => c.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/^-+|-+$/g, '');
+export function CatImg({ c, size = 48 }) {
+  const [bad, setBad] = useState(false);
+  if (bad || !c) return <span style={{ fontSize: size * 0.85, lineHeight: 1 }}>{CAT_EMOJI[c] || '\u{1F4E6}'}</span>;
+  return <img className="catimg" src={`/cat/${catSlug(c)}.png`} width={size} height={size} alt="" loading="lazy" onError={() => setBad(true)} />;
+}
 export const CAT_EMOJI = {
   Sneakers: '\u{1F45F}', Fashion: '\u{1F9E5}', Watches: '⌚', Collectibles: '\u{1F409}', Tech: '\u{1F3AE}', 'Trading Cards': '\u{1F0CF}', 'Sports Cards': '\u{1F3C0}',
   Jewellery: '\u{1F48D}', Electronics: '\u{1F4F1}', 'Home & Garden': '\u{1F3E1}', Beauty: '\u{1F484}', Music: '\u{1F3B8}', 'Video Games': '\u{1F579}️',

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight, ShoppingBag, ShoppingCart, Heart, MapPin, KeyRound, Headphones, Package, Store, LayoutDashboard, Gift, Info } from 'lucide-react';
+import { ChevronRight, ShoppingBag, ShoppingCart, Heart, MapPin, KeyRound, Headphones, Package, Store, LayoutDashboard, Gift, Info, ShieldCheck } from 'lucide-react';
 import { Avatar } from '../ui.jsx';
 import { useShop } from '../store.jsx';
 import { HelpSheet } from './Settings.jsx';
@@ -45,6 +45,7 @@ export default function Account({ user, onNav, onLogout, onOnboard, toast }) {
         <Row icon={ShoppingCart} label="Cart" count={cart.size} onClick={() => onNav('cart')} />
         {seller && <Row icon={Store} label="Sales to ship" onClick={() => onNav('sales')} />}
         {seller && <Row icon={LayoutDashboard} label="Seller Hub" onClick={() => onNav('hub')} />}
+        {user?.admin && <Row icon={ShieldCheck} label="Admin panel" onClick={() => onNav('admin')} />}
         <Row icon={MapPin} label="Addresses" onClick={() => onNav('address')} />
         <Row icon={KeyRound} label="Change password" onClick={() => onNav('settings')} />
         <Row icon={Gift} label="Giveaways" onClick={() => toast('Giveaways are coming soon')} />

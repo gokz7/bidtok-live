@@ -37,8 +37,8 @@ export const getAuction = (id) => db.get(SELECT + ' WHERE a.id = ?', id);
 
 export const listAuctions = (sellerId = null) =>
   sellerId
-    ? db.all(SELECT + " WHERE a.seller_id = ? ORDER BY (a.status = 'active') DESC, a.created_at DESC, a.id ASC LIMIT 60", sellerId)
-    : db.all(SELECT + " ORDER BY (a.status = 'active') DESC, a.created_at DESC, a.id ASC LIMIT 40");
+    ? db.all(SELECT + " WHERE a.seller_id = ? AND a.removed = 0 ORDER BY (a.status = 'active') DESC, a.created_at DESC, a.id ASC LIMIT 60", sellerId)
+    : db.all(SELECT + " WHERE a.removed = 0 ORDER BY (a.status = 'active') DESC, a.created_at DESC, a.id ASC LIMIT 40");
 
 export async function recentBids(auctionId, limit = 20) {
   const rows = await db.all(

@@ -146,3 +146,17 @@ export async function inbox(userId) {
 }
 export const unreadCount = async (userId) => Number((await db.get('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL', userId)).n);
 export const markAllRead = (userId) => db.run('UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL', Date.now(), userId);
+
+// Activity > Bids: every lot I have bid on, with where I stand now
+export async function myBids(userId) {
+  const rows = await db.all('SELECT auction_id AS id, MAX(amount) AS mine, MAX(created_at) AS last FROM bids WHERE user_id = ? GROUP BY auction_id ORDER BY last DESC LIMIT 100', userId);
+  const out = [];
+  for (const r of rows) {
+    const a = await getAuction(r.id);
+    if (!a) continue;
+    const active = a.status === 'active';
+    const top = a.highest_bidder_id === userId;
+    out.push({ a, mine: Number(r.mine), state: active ? (top ? 'winning' : 'outbid') : top ? 'won' : 'lost' });
+  }
+  return out;
+}
