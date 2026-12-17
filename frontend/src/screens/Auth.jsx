@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, Check, Circle, Eye, EyeOff, User, UserPlus, Zap } from 'lucide-react';
+import { Logo } from '../ui.jsx';
+import { ChevronLeft, Check, Circle, Eye, EyeOff, User, UserPlus } from 'lucide-react';
 import { api, getConfig } from '../api.js';
 
 const DEMOS = [['Seller', 'seller@demo.com'], ['Buyer', 'buyer1@demo.com']];
@@ -62,7 +63,7 @@ export default function Auth({ onLogin }) {
       {view === 'welcome' && (
         <>
           <div className="auth-main">
-            <div className="auth-hero"><Zap size={30} /></div>
+            <div className="auth-hero"><Logo size={84} /></div>
             <h1 className="auth-title">Log in to ShopOn</h1>
             <p className="auth-sub">Shop live, bid in real time and win. Manage your account, orders and favourites.</p>
             <button className="opt-row" onClick={() => go('login')}><User size={20} /><span>Use email or username</span></button>
