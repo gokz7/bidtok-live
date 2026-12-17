@@ -33,7 +33,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
 if (!process.env.JWT_SECRET) console.warn('[warn] JWT_SECRET not set, using an insecure dev default.');
 import { CATEGORIES, CONDITIONS, SUGGESTED_TAGS } from './categories.js';
 import { listProfiles, addProfile, saveListing, getListing, listListings, publishListing, deleteListing, listingProblems, saveShow, getShow, scheduleShow, cancelShow, listShows, showProblems, showConsole, startShow, startLot, endLotNow, endShow, showLiveInfo, removeOwnAuction } from './sell.js';
-import { isAdminEmail, adminOnly, stats as adminStats, users as adminUsers, adminShows, adminListings, adminOrders, removeAuction, takedownShow, setSuspended } from './admin.js';
+import { isAdminEmail, adminOnly, stats as adminStats, users as adminUsers, adminShows, adminListings, adminOrders, removeAuction, takedownShow, setSuspended, clearAll } from './admin.js';
 const CLOUD = process.env.CLOUDINARY_CLOUD_NAME || '';
 const CLOUD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || '';
 // Live video (LiveKit). Without these three variables the app still works, with the old simulated stage.
@@ -441,6 +441,14 @@ app.post('/api/admin/users/:id/suspend', ...adm(async (req) => {
   return r;
 }));
 app.post('/api/admin/auctions/:id/takedown', ...adm(async (req) => { const id = toId(req.params.id); const r = await removeAuction(req.user.id, id); lotClosed(await getAuction(id)); lobbyUpdate(); return r; }));
+app.post('/api/admin/clear', ...adm(async (req) => {
+  if (req.body?.confirm !== 'REMOVE ALL') throw new HttpError(400, 'Type REMOVE ALL to confirm');
+  const r = await clearAll(req.user.id);
+  for (const id of r.lots) lotClosed(await getAuction(id));
+  for (const id of r.shows) { streaming.delete(`s${id}`); io.to(sroom(id)).emit('stream_state', { showId: id, on: false }); io.to(sroom(id)).emit('show_ended', { showId: id }); }
+  lobbyUpdate();
+  return { ok: true, listings: r.lots.length, shows: r.shows.length };
+}));
 app.post('/api/admin/shows/:id/takedown', ...adm(async (req) => {
   const id = toId(req.params.id);
   const r = await takedownShow(req.user.id, id);

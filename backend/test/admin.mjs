@@ -78,5 +78,12 @@ r = await call('GET', '/api/admin/stats', AD);
 check('admin actions are logged', r.data.recent.length >= 5 && r.data.recent.some((e) => e.action === 'Took down show') && r.data.recent.every((e) => e.admin === 'timepiecesin'), r.data.recent.map((e) => e.action).join(','));
 check('suspended count shows in stats', r.data.users.suspended === 1);
 
+// ---------- remove everything ----------
+r = await call('POST', '/api/admin/clear', B, { confirm: 'REMOVE ALL' }); check('only an admin can clear everything', r.status === 403);
+r = await call('POST', '/api/admin/clear', AD, {}); check('clearing needs the typed confirmation', r.status === 400);
+r = await call('POST', '/api/admin/clear', AD, { confirm: 'REMOVE ALL' }); check('admin can remove everything', r.status === 200 && r.data.listings > 0, JSON.stringify(r.data));
+r = await call('GET', '/api/auctions', B); check('the feed is empty afterwards', (r.data.auctions || []).filter((a) => a.status === 'active').length === 0);
+r = await call('GET', '/api/admin/listings', AD); check('the admin list only shows live items, so it is empty too', r.data.listings.length === 0);
+
 console.log(failed ? `\n${failed} FAILED` : '\nALL CHECKS PASSED');
 process.exit(failed ? 1 : 0);

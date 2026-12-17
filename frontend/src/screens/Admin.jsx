@@ -11,15 +11,29 @@ function Stat({ label, value, sub }) {
   return <div className="ad-stat"><b>{value}</b><span>{label}</span>{sub && <i>{sub}</i>}</div>;
 }
 
-// Two-step button: first tap asks, second tap does it.
-function Confirm({ label, ask, danger, onYes, busy }) {
-  const [arm, setArm] = useState(false);
-  useEffect(() => { if (!arm) return; const t = setTimeout(() => setArm(false), 4000); return () => clearTimeout(t); }, [arm]);
+// Two-step button: first tap asks, second tap does it. The "armed" key lives in the parent, so a list refresh can't un-arm it.
+function Confirm({ id, armed, setArmed, label, ask, danger, onYes, busy }) {
+  const arm = armed === id;
   return (
     <button className={'ad-btn' + (danger ? ' danger' : '') + (arm ? ' arm' : '')} disabled={busy}
-      onClick={() => (arm ? (setArm(false), onYes()) : setArm(true))}>
+      onClick={() => (arm ? (setArmed(null), onYes()) : setArmed(id))}>
       {arm ? ask : label}
     </button>
+  );
+}
+
+// Bulk clear: the admin has to type REMOVE ALL, so it can't happen by a stray tap.
+function ClearAll({ onGo, busy }) {
+  const [open, setOpen] = useState(false);
+  const [t, setT] = useState('');
+  if (!open) return <button className="ad-btn danger" style={{ marginBottom: 10 }} onClick={() => setOpen(true)}>Remove all listings and shows</button>;
+  return (
+    <div className="ad-card">
+      <div className="ad-sub">This takes down every active listing and ends every live or scheduled show. Type <b>REMOVE ALL</b> to confirm.</div>
+      <input className="input" value={t} onChange={(e) => setT(e.target.value)} placeholder="REMOVE ALL" autoCapitalize="characters" style={{ margin: '8px 0' }} />
+      <button className="ad-btn danger arm" disabled={busy || t.trim() !== 'REMOVE ALL'} style={{ opacity: t.trim() === 'REMOVE ALL' ? 1 : 0.45 }} onClick={() => { setOpen(false); setT(''); onGo(); }}>Remove everything</button>{' '}
+      <button className="ad-btn" onClick={() => { setOpen(false); setT(''); }}>Cancel</button>
+    </div>
   );
 }
 
@@ -68,6 +82,7 @@ export default function Admin({ onBack, toast }) {
   const [ostatus, setOstatus] = useState('all');
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [armed, setArmed] = useState(null);
   const [err, setErr] = useState('');
 
   const load = useCallback(async () => {
@@ -90,7 +105,7 @@ export default function Admin({ onBack, toast }) {
   return (
     <div className="page admin">
       <PageHead title="Admin panel" onBack={onBack} right={<ShieldCheck size={20} />} />
-      <div className="ad-tabs">{TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); setQ(''); }}>{l}</button>)}</div>
+      <div className="ad-tabs">{TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); setQ(''); setArmed(null); }}>{l}</button>)}</div>
       {['users', 'shows', 'listings'].includes(tab) && (
         <label className="ad-search"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tab === 'users' ? 'Search name or email' : tab === 'shows' ? 'Search show or seller' : 'Search item or seller'} /></label>
       )}
@@ -110,22 +125,23 @@ export default function Admin({ onBack, toast }) {
             <div className="ad-sub">{u.email}</div>
             <div className="ad-sub">Joined {day(u.at)} · {u.bought} orders placed{` · ${u.listings} listings · ${money(u.sales)} sold`}</div>
             {!u.admin && (u.suspended
-              ? <Confirm label="Reinstate" ask="Tap again to reinstate" busy={busy} onYes={() => act(() => api.post(`/api/admin/users/${u.id}/suspend`, { on: false }), 'Reinstated')} />
-              : <Confirm danger label="Suspend" ask="Tap again to suspend" busy={busy} onYes={() => act(() => api.post(`/api/admin/users/${u.id}/suspend`, { on: true }), 'Suspended')} />)}
+              ? <Confirm id={`u${u.id}`} armed={armed} setArmed={setArmed} label="Reinstate" ask="Tap again to reinstate" busy={busy} onYes={() => act(() => api.post(`/api/admin/users/${u.id}/suspend`, { on: false }), 'Reinstated')} />
+              : <Confirm id={`u${u.id}`} armed={armed} setArmed={setArmed} danger label="Suspend" ask="Tap again to suspend" busy={busy} onYes={() => act(() => api.post(`/api/admin/users/${u.id}/suspend`, { on: true }), 'Suspended')} />)}
           </div>
         ))}
         {tab === 'shows' && Array.isArray(data?.shows) && (data.shows.length === 0 ? <p className="ad-none">No shows found.</p> : data.shows.map((s) => (
           <div className="ad-card" key={s.id}>
             <div className="ad-line"><b>{s.title}</b><span className={'ad-tag ' + s.status}>{s.status}</span></div>
             <div className="ad-sub">@{s.seller} · {s.category} · {s.items} items · {when(s.startsAt)}</div>
-            {['live', 'scheduled'].includes(s.status) && <Confirm danger label="Take down" ask="Tap again to take down" busy={busy} onYes={() => act(() => api.post(`/api/admin/shows/${s.id}/takedown`), 'Show taken down')} />}
+            {['live', 'scheduled'].includes(s.status) && <Confirm id={`s${s.id}`} armed={armed} setArmed={setArmed} danger label="Take down" ask="Tap again to take down" busy={busy} onYes={() => act(() => api.post(`/api/admin/shows/${s.id}/takedown`), 'Show taken down')} />}
           </div>
         )))}
+        {tab === 'listings' && Array.isArray(data?.listings) && data.listings.length > 0 && <ClearAll busy={busy} onGo={() => act(() => api.post('/api/admin/clear', { confirm: 'REMOVE ALL' }), 'Everything removed')} />}
         {tab === 'listings' && Array.isArray(data?.listings) && (data.listings.length === 0 ? <p className="ad-none">No listings found.</p> : data.listings.map((l) => (
           <div className="ad-card" key={l.id}>
             <div className="ad-line"><b>{l.title}</b><span className={'ad-tag ' + (l.removed ? 'sus' : l.status)}>{l.removed ? 'removed' : l.status}</span></div>
             <div className="ad-sub">@{l.seller} · {l.kind === 'fixed' ? 'Buy now' : 'Auction'} · {money(l.price)} · {l.bids} bids</div>
-            {!l.removed && <Confirm danger label="Take down" ask="Tap again to take down" busy={busy} onYes={() => act(() => api.post(`/api/admin/auctions/${l.id}/takedown`), 'Listing taken down')} />}
+            {!l.removed && <Confirm id={`l${l.id}`} armed={armed} setArmed={setArmed} danger label="Take down" ask="Tap again to take down" busy={busy} onYes={() => act(() => api.post(`/api/admin/auctions/${l.id}/takedown`), 'Listing taken down')} />}
           </div>
         )))}
         {tab === 'orders' && Array.isArray(data?.orders) && (data.orders.length === 0 ? <p className="ad-none">No orders.</p> : data.orders.map((o) => (

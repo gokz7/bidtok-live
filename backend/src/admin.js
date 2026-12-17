@@ -71,7 +71,7 @@ export async function adminListings(q) {
   const rows = await db.all(
     `SELECT a.id, a.title, a.kind, a.status, a.removed, a.current_bid AS price, a.stock, u.username AS seller,
             (SELECT COUNT(*) FROM bids b WHERE b.auction_id = a.id) AS bids
-     FROM auctions a JOIN users u ON u.id = a.seller_id WHERE (lower(a.title) LIKE ? OR lower(u.username) LIKE ?) ORDER BY a.id DESC LIMIT 200`,
+     FROM auctions a JOIN users u ON u.id = a.seller_id WHERE a.removed = 0 AND a.status = 'active' AND (lower(a.title) LIKE ? OR lower(u.username) LIKE ?) ORDER BY a.id DESC LIMIT 200`,
     like(q), like(q)
   );
   return rows.map((r) => ({ ...r, removed: !!n(r.removed), bids: n(r.bids), price: n(r.price) }));
@@ -95,6 +95,15 @@ export async function removeAuction(adminId, id) {
   await db.run("UPDATE auctions SET removed = 1, status = 'ended', ends_at = ?, stock = CASE WHEN kind = 'fixed' THEN 0 ELSE stock END, highest_bidder_id = CASE WHEN status = 'active' THEN NULL ELSE highest_bidder_id END WHERE id = ?", Date.now(), id);
   await log(adminId, 'Took down listing', `#${id} ${a.title}`);
   return { ok: true };
+}
+
+export async function clearAll(adminId) {
+  const lots = await db.all("SELECT id FROM auctions WHERE removed = 0 AND status = 'active'");
+  const shows = await db.all("SELECT id FROM shows WHERE status IN ('live','scheduled')");
+  await db.run("UPDATE auctions SET removed = 1, status = 'ended', ends_at = ?, stock = CASE WHEN kind = 'fixed' THEN 0 ELSE stock END, highest_bidder_id = NULL WHERE removed = 0 AND status = 'active'", Date.now());
+  await db.run("UPDATE shows SET status = 'cancelled', updated_at = ? WHERE status IN ('live','scheduled')", Date.now());
+  await log(adminId, 'Removed everything', `${lots.length} listings, ${shows.length} shows`);
+  return { ok: true, lots: lots.map((l) => l.id), shows: shows.map((x) => x.id) };
 }
 
 export async function takedownShow(adminId, id) {
