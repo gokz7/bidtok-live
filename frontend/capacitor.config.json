@@ -1,7 +1,7 @@
 {
   "appId": "com.bidtok.live",
-  "appName": "Wowbid",
+  "appName": "ShopOn",
   "webDir": "dist",
   "server": { "androidScheme": "https" },
-  "backgroundColor": "#FFFFFF"
+  "backgroundColor": "#FFE3EC"
 }

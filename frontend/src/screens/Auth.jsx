@@ -63,14 +63,14 @@ export default function Auth({ onLogin }) {
         <>
           <div className="auth-main">
             <div className="auth-hero"><Zap size={30} /></div>
-            <h1 className="auth-title">Log in to Wowbid</h1>
+            <h1 className="auth-title">Log in to ShopOn</h1>
             <p className="auth-sub">Shop live, bid in real time and win. Manage your account, orders and favourites.</p>
             <button className="opt-row" onClick={() => go('login')}><User size={20} /><span>Use email or username</span></button>
             <button className="opt-row" onClick={() => go('signup')}><UserPlus size={20} /><span>Create a new account</span></button>
             <div className="demo-line">Just looking? Try a demo:
               {DEMOS.map(([l, em]) => <button key={em} onClick={() => demo(em)}>{l}</button>)}
             </div>
-            <p className="terms">By continuing, you agree to Wowbid&apos;s Terms of Service and confirm that you have read our Privacy Policy.</p>
+            <p className="terms">By continuing, you agree to ShopOn&apos;s Terms of Service and confirm that you have read our Privacy Policy.</p>
           </div>
           <div className="auth-foot">Don&apos;t have an account? <button className="link" onClick={() => go('signup')}>Sign up</button></div>
         </>
@@ -95,7 +95,7 @@ export default function Auth({ onLogin }) {
         <>
           <form className="auth-main" onSubmit={signup} style={{ justifyContent: 'flex-start', paddingTop: 12 }}>
             <h1 className="auth-form-title">Sign up</h1>
-            <p className="muted" style={{ margin: '0 0 8px', fontSize: 14 }}>Create your Wowbid account with an email.</p>
+            <p className="muted" style={{ margin: '0 0 8px', fontSize: 14 }}>Create your ShopOn account with an email.</p>
             <div className="seg" style={{ marginTop: 8 }}>
               <button type="button" className={f.role === 'buyer' ? 'on' : ''} onClick={() => setF({ ...f, role: 'buyer' })}>Buy &amp; bid</button>
               <button type="button" className={f.role === 'seller' ? 'on' : ''} onClick={() => setF({ ...f, role: 'seller' })}>Sell live</button>
@@ -107,7 +107,7 @@ export default function Auth({ onLogin }) {
             <ul className="rules">{rules.map(([t, ok]) => <li key={t} className={ok ? 'pass' : ''}>{ok ? <Check size={14} /> : <Circle size={14} />}{t}</li>)}</ul>
             {err && <div className="error" role="alert">{err}</div>}
             <button className="btn btn-accent btn-block" style={{ marginTop: 20, opacity: !(userOk && mailOk && f.password.length >= 8) ? 0.45 : 1 }} disabled={busy || !(userOk && mailOk && f.password.length >= 8)}>{busy ? 'Creating...' : 'Sign up'}</button>
-            <p className="terms">By continuing, you agree to Wowbid&apos;s Terms of Service and confirm that you have read our Privacy Policy.</p>
+            <p className="terms">By continuing, you agree to ShopOn&apos;s Terms of Service and confirm that you have read our Privacy Policy.</p>
           </form>
           <div className="auth-foot">Already have an account? <button className="link" onClick={() => go('login')}>Log in</button></div>
         </>

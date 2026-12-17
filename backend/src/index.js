@@ -32,7 +32,7 @@ const PORT = process.env.PORT || 4000;
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
 if (!process.env.JWT_SECRET) console.warn('[warn] JWT_SECRET not set, using an insecure dev default.');
 import { CATEGORIES, CONDITIONS, SUGGESTED_TAGS } from './categories.js';
-import { listProfiles, addProfile, saveListing, getListing, listListings, publishListing, deleteListing, listingProblems, saveShow, getShow, scheduleShow, cancelShow, listShows, showProblems, showConsole, startShow, startLot, endLotNow, endShow, showLiveInfo } from './sell.js';
+import { listProfiles, addProfile, saveListing, getListing, listListings, publishListing, deleteListing, listingProblems, saveShow, getShow, scheduleShow, cancelShow, listShows, showProblems, showConsole, startShow, startLot, endLotNow, endShow, showLiveInfo, removeOwnAuction } from './sell.js';
 import { isAdminEmail, adminOnly, stats as adminStats, users as adminUsers, adminShows, adminListings, adminOrders, removeAuction, takedownShow, setSuspended } from './admin.js';
 const CLOUD = process.env.CLOUDINARY_CLOUD_NAME || '';
 const CLOUD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || '';
@@ -465,7 +465,8 @@ app.get('/api/listings/:id', auth, h(async (req) => { sellerOnly(req); return ge
 app.post('/api/listings', auth, rateLimit('lst', 60, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return saveListing(req.user.id, null, req.body || {}, media); }));
 app.put('/api/listings/:id', auth, rateLimit('lst', 120, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return saveListing(req.user.id, sid(req), req.body || {}, media); }));
 app.post('/api/listings/:id/publish', auth, rateLimit('pub', 30, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); const r = await publishListing(req.user.id, sid(req)); lobbyUpdate(); return r; }));
-app.delete('/api/listings/:id', auth, h(async (req) => { sellerOnly(req); return deleteListing(req.user.id, sid(req)); }));
+app.delete('/api/listings/:id', auth, h(async (req) => { sellerOnly(req); const r = await deleteListing(req.user.id, sid(req)); if (r.auctionId) { lotClosed(await getAuction(r.auctionId)); lobbyUpdate(); } return { ok: true }; }));
+app.delete('/api/auctions/:id', auth, h(async (req) => { sellerOnly(req); const id = toId(req.params.id); await removeOwnAuction(req.user.id, id); lotClosed(await getAuction(id)); lobbyUpdate(); return { ok: true }; }));
 app.get('/api/shows', auth, h(async (req) => { sellerOnly(req); return listShows(req.user.id, String(req.query.tab || 'upcoming'), req.query.q); }));
 app.get('/api/shows/:id', auth, h(async (req) => { sellerOnly(req); return getShow(req.user.id, sid(req)); }));
 app.post('/api/shows', auth, rateLimit('shw', 60, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return saveShow(req.user.id, null, req.body || {}, media); }));
@@ -522,7 +523,7 @@ app.post('/api/orders/:id/pay-intent', auth, ha(async (req) => {
   if (!razorpayEnabled()) throw new HttpError(409, 'Razorpay is not configured on this server');
   const rzpId = await createRazorpayOrder(o);
   await db.run('UPDATE orders SET razorpay_order_id = ? WHERE id = ? AND status = ?', rzpId, o.id, 'pending_payment');
-  return { keyId: publicKeyId(), orderId: rzpId, amount: o.price * 100, currency: 'INR', name: 'Wowbid', description: o.title };
+  return { keyId: publicKeyId(), orderId: rzpId, amount: o.price * 100, currency: 'INR', name: 'ShopOn', description: o.title };
 }));
 
 // Step 2 (Razorpay): verify the signature on the server before marking the order paid.
@@ -738,4 +739,4 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'Server error' });
 });
 
-server.listen(PORT, () => console.log(`Wowbid backend on http://localhost:${PORT} (db: ${dbMode}, payments: ${razorpayEnabled() ? 'razorpay' : 'simulated'})`));
+server.listen(PORT, () => console.log(`ShopOn backend on http://localhost:${PORT} (db: ${dbMode}, payments: ${razorpayEnabled() ? 'razorpay' : 'simulated'})`));

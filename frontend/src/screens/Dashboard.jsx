@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Package } from 'lucide-react';
+import { Package, Trash2 } from 'lucide-react';
 import { api, mediaUrl } from '../api.js';
 import { money, PageHead, Empty } from '../ui.jsx';
 
@@ -22,9 +22,14 @@ function StockEdit({ a, onSaved, toast }) {
 export default function Dashboard({ onBack, onOpen, onSales, toast }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
+  const [ask, setAsk] = useState(null);
   const load = () => api.get('/api/seller/dashboard').then(setD).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
   const lots = d?.products || [];
+  async function del(a) {
+    try { await api.del(`/api/auctions/${a.id}`); toast('Deleted'); } catch (e) { toast(e.message); }
+    setAsk(null); load();
+  }
 
   return (
     <div className="app flush">
@@ -52,6 +57,7 @@ export default function Dashboard({ onBack, onOpen, onSales, toast }) {
                 <div style={{ marginTop: 4 }}><span className={'status ' + (a.status === 'active' ? 'green' : '')}>{a.status === 'active' ? (a.kind === 'fixed' ? `${a.stock} in stock` : 'Live') : a.kind === 'fixed' ? 'Sold out' : 'Ended'}</span></div>
               </div>
               {a.kind === 'fixed' && <StockEdit a={a} onSaved={load} toast={toast} />}
+              <button className={'del-btn' + (ask === a.id ? ' arm' : '')} aria-label="Delete listing" onClick={() => (ask === a.id ? del(a) : setAsk(a.id))}>{ask === a.id ? 'Tap to delete' : <Trash2 size={17} />}</button>
             </div>
           ))}
         </>

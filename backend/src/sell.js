@@ -138,11 +138,30 @@ export async function publishListing(userId, id, imageOf) {
   return { listing: await getListing(userId, id), auctionId };
 }
 
+// A seller deletes their own product or auction. It leaves the app straight away; past orders keep their own copy of the item.
+// Blocked while buyers have live bids (they would lose a chance to win) and for a lot that is running inside a live show.
+export async function removeOwnAuction(userId, id) {
+  const a = await db.get('SELECT id, seller_id, kind, status, removed, show_id FROM auctions WHERE id = ?', id);
+  if (!a || a.seller_id !== userId) throw new HttpError(404, 'Listing not found');
+  if (a.removed) throw new HttpError(409, 'Already deleted');
+  if (a.status === 'active' && a.kind === 'auction') {
+    const bids = Number((await db.get('SELECT COUNT(*) AS n FROM bids WHERE auction_id = ?', id)).n);
+    if (bids > 0) throw new HttpError(409, 'Buyers have already bid on this. Let it finish, then you can delete it.');
+    if (a.show_id) {
+      const s = await db.get('SELECT status FROM shows WHERE id = ?', a.show_id);
+      if (s?.status === 'live') throw new HttpError(409, 'This lot is in your live show. Use End lot in the host console.');
+    }
+  }
+  await db.run("UPDATE auctions SET removed = 1, status = 'ended', ends_at = ?, stock = CASE WHEN kind = 'fixed' THEN 0 ELSE stock END WHERE id = ?", Date.now(), id);
+  return { ok: true, auctionId: id };
+}
+
 export async function deleteListing(userId, id) {
   const cur = await getListing(userId, id);
-  if (cur.status === 'published' && cur.auctionId) throw new HttpError(409, 'This product is on sale. Set its stock to 0 from the product page first.');
-  await tx(async (t) => { await t.run('DELETE FROM show_items WHERE listing_id = ?', id); await t.run('DELETE FROM listings WHERE id = ? AND user_id = ?', id, userId); });
-  return { ok: true };
+  let auctionId = null;
+  if (cur.status === 'published' && cur.auctionId) { await removeOwnAuction(userId, cur.auctionId); auctionId = cur.auctionId; }
+  await tx(async (t) => { await t.run('DELETE FROM show_items WHERE listing_id = ?', id); await t.run('UPDATE listings SET auction_id = NULL WHERE id = ?', id); await t.run('DELETE FROM listings WHERE id = ? AND user_id = ?', id, userId); });
+  return { ok: true, auctionId };
 }
 
 // ---------- shows ----------

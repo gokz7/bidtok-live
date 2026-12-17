@@ -37,7 +37,7 @@ export default function Categories({ onPick, onSearch, onCart }) {
       <div className="hm-top cat-top">
         <form className="hm-search" onSubmit={(e) => { e.preventDefault(); if (q.trim()) onSearch(q.trim()); }}>
           <Search size={20} />
-          <input placeholder="Search Wowbid" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" aria-label="Search products" />
+          <input placeholder="Search ShopOn" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" aria-label="Search products" />
           {q && <button type="button" className="clear" onClick={() => setQ('')} aria-label="Clear search"><X size={16} /></button>}
         </form>
         <button className="hm-gift" onClick={onCart} aria-label="Cart"><ShoppingCart size={18} /></button>

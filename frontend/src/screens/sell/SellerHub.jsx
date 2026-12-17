@@ -88,12 +88,12 @@ function Inventory({ nav, onOpen, toast }) {
             <div className="hcard-act">
               {l.status === 'draft' && <button onClick={() => nav('listing', { id: l.id })}><Pencil size={14} />Continue</button>}
               {l.auctionId && <button onClick={() => onOpen(l.auctionId)}>View</button>}
-              {!l.auctionId && <button className="dng" onClick={() => setAsk(l)}><Trash2 size={14} />Delete</button>}
+              <button className="dng" onClick={() => setAsk(l)}><Trash2 size={14} />Delete</button>
             </div>
           </div>
         </div>
       ))}
-      {ask && <Confirm title="Delete this listing?" text="It will also be removed from any shows that use it." ok="Delete" onYes={() => del(ask)} onNo={() => setAsk(null)} />}
+      {ask && <Confirm title="Delete this listing?" text={ask.auctionId ? 'It will be taken off sale right away. Orders already placed are not affected.' : 'It will also be removed from any shows that use it.'} ok="Delete" onYes={() => del(ask)} onNo={() => setAsk(null)} />}
     </div>
   );
 }

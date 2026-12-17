@@ -82,7 +82,7 @@ export default function Discover({ onOpen, onNav, cat0 = 'All', q0 = '' }) {
       <div className="hm-top">
         <form className="hm-search" onSubmit={(e) => { e.preventDefault(); e.target.querySelector('input').blur(); }}>
           <Search size={22} />
-          <input placeholder="Search Wowbid" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" aria-label="Search products" />
+          <input placeholder="Search ShopOn" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" aria-label="Search products" />
           {q && <button type="button" className="clear" onClick={() => setQ('')} aria-label="Clear search"><X size={18} /></button>}
         </form>
         <button className="hm-ic" onClick={() => onNav('inbox')} aria-label="Messages"><MessageSquareText size={26} /></button>

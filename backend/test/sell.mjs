@@ -42,7 +42,7 @@ const bin = r.data.id;
 r = await call('POST', `/api/listings/${bin}/publish`, S); check('Buy It Now listing becomes a fixed-price product', r.status === 200 && r.data.auctionId > 0);
 const aId = r.data.auctionId;
 r = await call('GET', `/api/auctions/${aId}`, B); check('buyers can see it with stock 9 at ₹12,000', r.data.auction.kind === 'fixed' && r.data.auction.stock === 9 && r.data.auction.currentBid === 12000);
-r = await call('DELETE', `/api/listings/${bin}`, S); check('on-sale product can’t be deleted', r.status === 409);
+// (v14: sellers may delete on-sale products - covered by test/delete.mjs)
 r = await call('POST', '/api/listings', S, { ...good, format: 'giveaway', price: null, title: 'Free sticker pack', media: [url] }); const gv = r.data.id;
 r = await call('POST', `/api/listings/${gv}/publish`, S); check('giveaway needs no price', r.status === 200);
 r = await call('POST', '/api/listings', S, { ...good, buyNowPrice: 4000, media: [url] }); r = await call('POST', `/api/listings/${r.data.id}/publish`, S); check('Buy Now must be above the starting bid', r.status === 400);

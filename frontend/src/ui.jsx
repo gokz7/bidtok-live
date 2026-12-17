@@ -122,7 +122,7 @@ export function Confirm({ title, text, ok = 'Confirm', onYes, onNo }) {
 // Share a lot: the phone's share sheet if there is one, otherwise copy the link.
 export async function shareLot(a, toast) {
   const url = a.id ? `${SITE_URL}/?lot=${a.id}` : SITE_URL;
-  const data = { title: a.title, text: `${a.title} on Wowbid`, url };
+  const data = { title: a.title, text: `${a.title} on ShopOn`, url };
   try {
     if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) { await navigator.share(data); return; }
   } catch (e) {
@@ -136,3 +136,12 @@ export async function shareLot(a, toast) {
 export const Rate = ({ r, n }) => (r ? <span className="rate"><Star size={12} fill="currentColor" strokeWidth={0} />{r.toFixed(1)}{n != null && <span className="muted" style={{ fontWeight: 400 }}>({n})</span>}</span> : null);
 
 export { api };
+
+// ShopOn's own mark: a shopping bag with a play button (shop + live).
+export function Logo({ size = 40, className = '' }) {
+  return (
+    <svg className={'logo-svg ' + className} width={size} height={size} viewBox="0 0 1024 1024" role="img" aria-label="ShopOn">
+      <defs><linearGradient id="lgR" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffc83d"/><stop offset="0.35" stopColor="#ff5a4f"/><stop offset="1" stopColor="#f0267a"/></linearGradient><linearGradient id="lgF" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ff3d6e"/><stop offset="1" stopColor="#e5117f"/></linearGradient></defs><rect x="0" y="0" width="1024" height="1024" rx="250" fill="url(#lgR)"/><rect x="48" y="48" width="928" height="928" rx="210" fill="#fff"/><rect x="150" y="190" width="724" height="644" rx="120" fill="url(#lgF)"/><path d="M400 462 C400 330 624 330 624 462" fill="none" stroke="#fff" strokeWidth="34" strokeLinecap="round"/><path d="M330 450 H694 a30 30 0 0 1 30 28 L744 740 a40 40 0 0 1 -40 42 H320 a40 40 0 0 1 -40 -42 L300 478 a30 30 0 0 1 30 -28Z" fill="#fff"/><path d="M460 540 L460 690 L596 615Z" fill="#f0267a" stroke="#f0267a" strokeWidth="34" strokeLinejoin="round"/>
+    </svg>
+  );
+}
