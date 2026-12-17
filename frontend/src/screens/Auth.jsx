@@ -3,7 +3,7 @@ import { Logo } from '../ui.jsx';
 import { ChevronLeft, Check, Circle, Eye, EyeOff, User, UserPlus } from 'lucide-react';
 import { api, getConfig } from '../api.js';
 
-const DEMOS = [['Seller', 'seller@demo.com'], ['Buyer', 'buyer1@demo.com']];
+const DEMOS = [['Demo 1', 'seller@demo.com'], ['Demo 2', 'buyer1@demo.com'], ['Demo 3', 'buyer2@demo.com']];
 
 function Password({ value, onChange, placeholder = 'Password', auto }) {
   const [show, setShow] = useState(false);
@@ -17,7 +17,7 @@ function Password({ value, onChange, placeholder = 'Password', auto }) {
 
 export default function Auth({ onLogin }) {
   const [view, setView] = useState('welcome'); // welcome | login | signup | forgot | reset
-  const [f, setF] = useState({ who: '', username: '', email: '', password: '', role: 'buyer', code: '' });
+  const [f, setF] = useState({ who: '', username: '', email: '', password: '', code: '' });
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -39,7 +39,7 @@ export default function Auth({ onLogin }) {
   }
 
   const login = (e) => { e.preventDefault(); run(async () => { const r = await api.post('/api/auth/login', { email: f.who.trim(), password: f.password }); onLogin(r.token, r.user); }); };
-  const signup = (e) => { e.preventDefault(); run(async () => { const r = await api.post('/api/auth/register', { username: f.username.trim(), email: f.email.trim(), password: f.password, role: f.role }); onLogin(r.token, r.user); }); };
+  const signup = (e) => { e.preventDefault(); run(async () => { const r = await api.post('/api/auth/register', { username: f.username.trim(), email: f.email.trim(), password: f.password }); onLogin(r.token, r.user); }); };
   const sendCode = (e) => {
     e?.preventDefault();
     run(async () => { await api.post('/api/auth/forgot', { email: f.email.trim() }); setWait(45); setInfo(''); setF((x) => ({ ...x, code: '', password: '' })); setView('reset'); });
@@ -96,11 +96,7 @@ export default function Auth({ onLogin }) {
         <>
           <form className="auth-main" onSubmit={signup} style={{ justifyContent: 'flex-start', paddingTop: 12 }}>
             <h1 className="auth-form-title">Sign up</h1>
-            <p className="muted" style={{ margin: '0 0 8px', fontSize: 14 }}>Create your ShopOn account with an email.</p>
-            <div className="seg" style={{ marginTop: 8 }}>
-              <button type="button" className={f.role === 'buyer' ? 'on' : ''} onClick={() => setF({ ...f, role: 'buyer' })}>Buy &amp; bid</button>
-              <button type="button" className={f.role === 'seller' ? 'on' : ''} onClick={() => setF({ ...f, role: 'seller' })}>Sell live</button>
-            </div>
+            <p className="muted" style={{ margin: '0 0 8px', fontSize: 14 }}>One account to buy, bid, sell and go live.</p>
             <div className="field"><input className="input" placeholder="Username" value={f.username} onChange={set('username')} autoCapitalize="none" autoCorrect="off" autoComplete="username" maxLength={20} style={{ paddingRight: 14 }} /></div>
             {f.username && !userOk && <div className="mini" style={{ marginTop: 6, color: '#b4132f' }}>3 to 20 letters, numbers or underscore</div>}
             <div className="field"><input className="input" type="email" placeholder="Email" value={f.email} onChange={set('email')} autoCapitalize="none" autoComplete="email" style={{ paddingRight: 14 }} /></div>

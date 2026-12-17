@@ -23,7 +23,7 @@ const start = Date.now() + 3600_000;
 const show = (await call('POST', '/api/shows', S, { title: 'Test show', category: 'Sneakers', thumbnail: url, startsAt: start, durationMin: 60, shippingId: prof, itemIds: [L1.id, L2.id, L3.id, BN.id, GV.id] })).data;
 r = await call('POST', `/api/shows/${show.id}/start`, S); check('can’t start a show that is only a draft', r.status === 409);
 await call('POST', `/api/shows/${show.id}/schedule`, S);
-r = await call('POST', `/api/shows/${show.id}/start`, B); check('buyers can’t start shows', r.status === 403);
+r = await call('POST', `/api/shows/${show.id}/start`, B); check('only the host can start a show', r.status === 403 || r.status === 404);
 r = await call('POST', `/api/shows/${show.id}/start`, O); check('another seller can’t start my show', r.status === 404);
 r = await call('POST', `/api/shows/${show.id}/start`, S);
 check('start show', r.status === 200 && r.data.console.show.status === 'live', r.data.error);
@@ -71,7 +71,7 @@ await call('POST', `/api/shows/${show2.id}/schedule`, S);
 r = await call('POST', `/api/shows/${show2.id}/start`, S); check('only one live show at a time', r.status === 409);
 
 // End the show: the running lot closes, buy-now products keep selling
-r = await call('POST', `/api/shows/${show.id}/end`, B); check('buyers can’t end shows', r.status === 403);
+r = await call('POST', `/api/shows/${show.id}/end`, B); check('only the host can end a show', r.status === 403 || r.status === 404);
 r = await call('POST', `/api/shows/${show.id}/end`, S); check('end show', r.status === 200 && r.data.ended === true, r.data.error);
 await new Promise((x) => setTimeout(x, 1500));
 r = await call('GET', `/api/shows/${show.id}`, S); check('show is ended', r.data.status === 'ended');

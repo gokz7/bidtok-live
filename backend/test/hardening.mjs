@@ -19,9 +19,9 @@ const login = async (e, p = 'demo1234') => (await call('POST', '/api/auth/login'
 
 // ---- accounts ----
 const tag = crypto.randomBytes(3).toString('hex');
-let r = await call('POST', '/api/auth/register', null, { username: 'user_' + tag, email: `u${tag}@test.com`, password: 'short', role: 'buyer' });
+let r = await call('POST', '/api/auth/register', null, { username: 'user_' + tag, email: `u${tag}@test.com`, password: 'short' });
 check('rejects 5-character password', r.status === 400, r.data.error);
-r = await call('POST', '/api/auth/register', null, { username: 'user_' + tag, email: `u${tag}@test.com`, password: 'longenough1', role: 'buyer' });
+r = await call('POST', '/api/auth/register', null, { username: 'user_' + tag, email: `u${tag}@test.com`, password: 'longenough1' });
 check('registers a new user', r.status === 200 && !!r.data.token);
 const tok = r.data.token;
 r = await call('POST', '/api/me/password', tok, { current: 'wrongwrong', next: 'newpassword1' });

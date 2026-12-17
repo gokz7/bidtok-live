@@ -19,7 +19,7 @@ const owner = async (a) => ((await call('GET', `/api/auctions/${a.id}`, B)).data
 const tok = {}; for (const [e, t] of [['seller@demo.com', S], ['pokepulls@demo.com', S2]]) tok[(await call('GET', '/api/me', t)).data.id] = t;
 const ownerTok = async (a) => tok[await owner(a)] || null;
 
-r = await call('DELETE', `/api/auctions/${fixed.id}`, B); check('buyer can’t delete', r.status === 403);
+r = await call('DELETE', `/api/auctions/${fixed.id}`, B); check('someone else can’t delete my item', r.status === 403 || r.status === 404);
 const ft = await ownerTok(fixed); const wrong = ft === S ? S2 : S;
 if (ft) {
   r = await call('DELETE', `/api/auctions/${fixed.id}`, wrong); check('another seller can’t delete mine', r.status === 404);

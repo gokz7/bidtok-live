@@ -29,8 +29,8 @@ function Overview({ s }) {
     <>
       <div className="ad-grid">
         <Stat label="Total users" value={s.users.total} sub={`+${s.users.newWeek} this week`} />
-        <Stat label="Sellers" value={s.users.sellers} />
-        <Stat label="Buyers" value={s.users.buyers} />
+        <Stat label="Users who sell" value={s.users.sellers} />
+        <Stat label="Users who buy" value={s.users.buyers} />
         <Stat label="Suspended" value={s.users.suspended} />
         <Stat label="Live shows" value={s.shows.live} sub={`${s.shows.scheduled} scheduled`} />
         <Stat label="Active auctions" value={s.listings.auctions} />
@@ -104,11 +104,11 @@ export default function Admin({ onBack, toast }) {
         {tab === 'users' && Array.isArray(data?.users) && data.users.map((u) => (
           <div className="ad-card" key={u.id}>
             <div className="ad-line"><b>@{u.username}</b>
-              <span className={'ad-tag ' + (u.admin ? 'adm' : u.role)}>{u.admin ? 'admin' : u.role}</span>
+              {u.admin && <span className="ad-tag adm">admin</span>}
               {u.suspended && <span className="ad-tag sus">suspended</span>}
             </div>
             <div className="ad-sub">{u.email}</div>
-            <div className="ad-sub">Joined {day(u.at)} · {u.bought} orders placed{u.role === 'seller' ? ` · ${u.listings} listings · ${money(u.sales)} sold` : ''}</div>
+            <div className="ad-sub">Joined {day(u.at)} · {u.bought} orders placed{` · ${u.listings} listings · ${money(u.sales)} sold`}</div>
             {!u.admin && (u.suspended
               ? <Confirm label="Reinstate" ask="Tap again to reinstate" busy={busy} onYes={() => act(() => api.post(`/api/admin/users/${u.id}/suspend`, { on: false }), 'Reinstated')} />
               : <Confirm danger label="Suspend" ask="Tap again to suspend" busy={busy} onYes={() => act(() => api.post(`/api/admin/users/${u.id}/suspend`, { on: true }), 'Suspended')} />)}

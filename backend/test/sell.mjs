@@ -10,7 +10,7 @@ const login = async (e) => (await call('POST', '/api/auth/login', null, { email:
 const S = await login('seller@demo.com'), O = await login('pokepulls@demo.com'), B = await login('buyer2@demo.com');
 let r;
 
-r = await call('GET', '/api/sell/options', B); check('buyers can’t use seller tools', r.status === 403);
+r = await call('GET', '/api/sell/options', B); check('every account can use seller tools', r.status === 200);
 r = await call('GET', '/api/sell/options', S); check('options include categories and 3 default shipping profiles', r.data.categories.length > 20 && r.data.profiles.length === 3);
 const prof = r.data.profiles[0].id;
 r = await call('POST', '/api/shipping-profiles', S, { name: 'Heavy box', weightG: 5000, price: 199 }); check('create shipping profile', r.status === 200 && r.data.label.includes('5 kg'));

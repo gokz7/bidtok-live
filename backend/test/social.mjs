@@ -46,7 +46,7 @@ r = await call('GET', '/api/auctions?seller=abc', buyer.t);
 check('bad seller id is a clean 404', r.status === 404);
 
 r = await call('GET', '/api/seller/dashboard', buyer.t);
-check('dashboard is sellers only', r.status === 403);
+check('every account has a seller dashboard', r.status === 200);
 r = await call('GET', '/api/seller/dashboard', seller.t);
 const d = r.data;
 check('dashboard has stats and products', r.status === 200 && d.stats && Array.isArray(d.products) && d.products.length >= 5, JSON.stringify(d.stats));
@@ -80,14 +80,12 @@ r = await call('DELETE', `/api/addresses/${a2}`, buyer.t);
 r = await call('GET', '/api/addresses', buyer.t);
 check('deleting the default promotes another', r.data.addresses.length === 1 && r.data.addresses[0].isDefault === true);
 
-// ---------- seller onboarding ----------
+// ---------- one account type: anyone can sell ----------
 const ob = await call('POST', '/api/auth/register', null, { username: 'newsell' + Date.now() % 100000, email: `ns${Date.now()}@t.com`, password: 'demo1234', role: 'buyer' });
 const nb = ob.data.token;
-r = await call('GET', '/api/me', nb); check('new account starts as buyer, not onboarded', r.data.role === 'buyer' && r.data.onboarded === false);
-r = await call('POST', '/api/seller/onboarding', nb, { type: 'individual', revenue: 'none', hours: '1-2' }); check('onboarding needs a return address', r.status === 400);
-await call('POST', '/api/addresses', nb, good);
-r = await call('POST', '/api/seller/onboarding', nb, { type: 'bogus', revenue: 'none', hours: '1-2' }); check('bad answers refused', r.status === 400);
-r = await call('POST', '/api/seller/onboarding', nb, { type: 'individual', revenue: 'none', hours: '1-2' }); check('onboarding makes a seller', r.status === 200 && r.data.role === 'seller' && r.data.onboarded === true);
+r = await call('GET', '/api/me', nb); check('every new account can sell (role param ignored)', r.data.role === 'seller');
+r = await call('GET', '/api/sell/options', nb); check('new account can open the sell tools', r.status === 200);
+r = await call('GET', '/api/listings', nb); check('new account can list items', r.status === 200);
 
 console.log(failed ? `\n${failed} FAILED` : '\nALL CHECKS PASSED');
 process.exit(failed ? 1 : 0);

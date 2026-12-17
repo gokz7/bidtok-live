@@ -10,8 +10,8 @@ const USERS = [
   ['pixellabtech', 'pixellab@demo.com', 'seller'],
   ['archivethreads', 'archive@demo.com', 'seller'],
   ['timepiecesin', 'timepieces@demo.com', 'seller'],
-  ['collector_pro', 'buyer1@demo.com', 'buyer'],
-  ['sneakerhead_99', 'buyer2@demo.com', 'buyer'],
+  ['collector_pro', 'buyer1@demo.com', 'seller'],
+  ['sneakerhead_99', 'buyer2@demo.com', 'seller'],
 ];
 
 // [sellerEmail, title, subtitle, emoji, category, condition, size, start, buyNow, increment, minutes]  (prices in rupees)

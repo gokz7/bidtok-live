@@ -208,15 +208,14 @@ app.get('/api/config', (_req, res) =>
 );
 
 app.post('/api/auth/register', rateLimit('register', 10, 3_600_000), h(async (req) => {
-  const { username, email, password, role } = req.body || {};
+  const { username, email, password } = req.body || {};
   if (!/^[a-zA-Z0-9_]{3,20}$/.test(username || '')) throw new HttpError(400, 'Username: 3-20 letters, numbers or _');
   if (!/^\S+@\S+\.\S+$/.test(email || '')) throw new HttpError(400, 'Enter a valid email');
   if (typeof password !== 'string' || password.length < 8 || password.length > 72) throw new HttpError(400, 'Password must be 8 to 72 characters');
-  if (!['buyer', 'seller'].includes(role)) throw new HttpError(400, 'Role must be buyer or seller');
   try {
     const id = await db.insert(
       'INSERT INTO users (username, email, password_hash, role, created_at) VALUES (?,?,?,?,?)',
-      username, email, await bcrypt.hash(password, 10), role, Date.now()
+      username, email, await bcrypt.hash(password, 10), 'seller', Date.now()
     );
     const u = await db.get('SELECT * FROM users WHERE id = ?', id);
     return { token: sign(u), user: publicUser(u) };

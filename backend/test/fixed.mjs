@@ -21,7 +21,7 @@ check('fixed product has stock and a price', fx.every((a) => a.stock > 0 && a.cu
 check('auctions are still kind auction', r.data.auctions.some((a) => a.kind === 'auction' && a.id === 1));
 
 r = await call('POST', '/api/auctions', b1, { kind: 'fixed', title: 'Nope', category: 'Tech', price: 100, stock: 3 });
-check('buyers cannot list products', r.status === 403);
+check('any account can list a product', r.status === 200 || r.status === 201);
 r = await call('POST', '/api/auctions', seller, { kind: 'fixed', title: 'Test Hoodie', category: 'Fashion', price: 0, stock: 3 });
 check('price must be positive', r.status === 400);
 r = await call('POST', '/api/auctions', seller, { kind: 'fixed', title: 'Test Hoodie', category: 'Fashion', price: 1200, stock: 0 });
@@ -57,7 +57,7 @@ check('seller sees both orders', r.data.orders.filter((o) => o.auctionId === id)
 
 // restock puts it back on sale
 r = await call('POST', `/api/auctions/${id}/stock`, b1, { stock: 5 });
-check('buyers cannot change stock', r.status === 403);
+check('only the owner can change stock', r.status === 403 || r.status === 404);
 r = await call('POST', `/api/auctions/${id}/stock`, other, { stock: 5 });
 check("another seller cannot change my stock", r.status === 404);
 r = await call('POST', `/api/auctions/${id}/stock`, seller, { stock: -1 });

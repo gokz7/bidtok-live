@@ -18,7 +18,7 @@ export async function stats() {
   const now = Date.now(), day = 86_400_000;
   const c = async (sql, ...a) => n((await db.get(sql, ...a))?.c);
   const users = await c('SELECT COUNT(*) AS c FROM users');
-  const sellers = await c("SELECT COUNT(*) AS c FROM users WHERE role = 'seller'");
+  const sellers = await c('SELECT COUNT(DISTINCT seller_id) AS c FROM auctions WHERE removed = 0');
   const orders = await db.all('SELECT price, qty, status, created_at FROM orders');
   const amt = (o) => n(o.price) * n(o.qty || 1);
   const paid = orders.filter((o) => o.status !== 'pending_payment');
@@ -36,7 +36,7 @@ export async function stats() {
   );
   const recent = await db.all('SELECT l.action, l.target, l.at, u.username AS admin FROM admin_log l LEFT JOIN users u ON u.id = l.admin_id ORDER BY l.id DESC LIMIT 8');
   return {
-    users: { total: users, sellers, buyers: users - sellers, suspended: await c('SELECT COUNT(*) AS c FROM users WHERE suspended = 1'), newWeek: await c('SELECT COUNT(*) AS c FROM users WHERE created_at > ?', now - 7 * day) },
+    users: { total: users, sellers, buyers: await c('SELECT COUNT(DISTINCT user_id) AS c FROM orders'), suspended: await c('SELECT COUNT(*) AS c FROM users WHERE suspended = 1'), newWeek: await c('SELECT COUNT(*) AS c FROM users WHERE created_at > ?', now - 7 * day) },
     shows: { live: await c("SELECT COUNT(*) AS c FROM shows WHERE status = 'live'"), scheduled: await c("SELECT COUNT(*) AS c FROM shows WHERE status = 'scheduled'"), total: await c("SELECT COUNT(*) AS c FROM shows WHERE status <> 'draft'") },
     listings: { auctions: await c("SELECT COUNT(*) AS c FROM auctions WHERE status = 'active' AND kind = 'auction' AND removed = 0"), products: await c("SELECT COUNT(*) AS c FROM auctions WHERE status = 'active' AND kind = 'fixed' AND removed = 0"), streaming: 0, total: await c('SELECT COUNT(*) AS c FROM auctions') },
     bids: await c('SELECT COUNT(*) AS c FROM bids'),

@@ -8,7 +8,7 @@ async function call(method, url, token, body) {
 }
 const login = async (e) => (await call('POST', '/api/auth/login', null, { email: e, password: 'demo1234' })).data.token;
 const tag = Date.now().toString(36);
-let r = await call('POST', '/api/auth/register', null, { username: 'chk_' + tag, email: `chk_${tag}@example.com`, password: 'password123', role: 'buyer' });
+let r = await call('POST', '/api/auth/register', null, { username: 'chk_' + tag, email: `chk_${tag}@example.com`, password: 'password123' });
 const N = r.data.token; check('new buyer registers', !!N, r.data.error);
 const S = await login('seller@demo.com'), B2 = await login('buyer2@demo.com');
 const fixed = (await call('GET', '/api/auctions', N)).data.auctions.find((a) => a.kind === 'fixed' && a.status === 'active' && a.sellerName === 'kicksvaultla');
