@@ -1,32 +1,46 @@
 import { useEffect, useState } from 'react';
 import { Logo } from './ui.jsx';
 
-// Opening screen: yellow, floating products, ShopOn's own mark. Shown once per app launch.
-const ITEMS = [
-  ['sneakers', '4%', '8%', 92, 0], ['electronics', '66%', '5%', 84, 0.4], ['watches', '72%', '27%', 78, 0.8], ['fashion', '2%', '32%', 88, 1.2],
-  ['collectibles', '74%', '55%', 82, 0.2], ['video-games', '3%', '72%', 86, 0.6], ['jewellery', '58%', '78%', 76, 1], ['tech', '34%', '84%', 74, 1.4],
-  ['trading-cards', '40%', '6%', 70, 0.9], ['home---garden', '76%', '84%', 72, 0.3],
+// Opening screen: products orbit the logo on two counter-rotating rings, ripples pulse behind it.
+// Real photos: put 1.jpg ... 10.jpg in frontend/public/splash/. A slot without a photo falls back to a 3D picture.
+const FALLBACK = ['sneakers', 'watches', 'electronics', 'fashion', 'collectibles', 'video-games', 'jewellery', 'tech', 'trading-cards', 'home---garden'];
+const RINGS = [
+  { ids: [1, 3, 5, 7], R: 'min(114px, 31.5vw)', size: 48, dur: 16, dir: 'normal' },
+  { ids: [2, 4, 6, 8, 9, 10], R: 'min(150px, 40.5vw)', size: 56, dur: 24, dir: 'reverse' },
 ];
-// Real photos: drop files named 1.jpg ... 10.jpg into frontend/public/splash/. Any slot without a photo falls back to the 3D picture.
-function Floater({ n, fallback, x, y, size, delay }) {
+
+function Card({ n, size, ang, dur, dir }) {
   const [src, setSrc] = useState(`/splash/${n}.jpg`);
   const photo = src.startsWith('/splash/');
+  const back = dir === 'normal' ? 'reverse' : 'normal';
   return (
-    <img className={'sp-item' + (photo ? ' sp-photo' : '')} src={src} alt="" width={photo ? size : size} height={photo ? size : size}
-      onError={() => setSrc(`/cat/${fallback}.png`)} style={{ left: x, top: y, animationDelay: `${delay}s` }} />
+    <span className="orb-slot" style={{ width: size, height: size, margin: `${-size / 2}px 0 0 ${-size / 2}px`, transform: `rotate(${ang}deg) translateY(calc(var(--R) * -1)) rotate(${-ang}deg)` }}>
+      <img className={'orb-card' + (photo ? ' sp-photo' : '')} src={src} alt="" style={{ animationDuration: `${dur}s`, animationDirection: back }}
+        onError={() => setSrc(`/cat/${FALLBACK[n - 1]}.png`)} />
+    </span>
   );
 }
+
 export default function Splash({ onDone }) {
   const [out, setOut] = useState(false);
   useEffect(() => {
-    const a = setTimeout(() => setOut(true), 2800);
-    const b = setTimeout(onDone, 3200);
+    const a = setTimeout(() => setOut(true), 3400);
+    const b = setTimeout(onDone, 3900);
     return () => { clearTimeout(a); clearTimeout(b); };
   }, [onDone]);
   return (
     <div className={'splash' + (out ? ' out' : '')}>
-      {ITEMS.map(([e, x, y, s, d], i) => <Floater key={i} n={i + 1} fallback={e} x={x} y={y} size={s} delay={d} />)}
-      <div className="sp-logo"><Logo size={132} /></div>
+      <div className="sp-stage">
+        <i className="sp-ripple" /><i className="sp-ripple r2" /><i className="sp-ripple r3" />
+        {RINGS.map((r, k) => (
+          <div className="orb-in" key={k} style={{ '--R': r.R, animationDelay: `${0.15 + k * 0.2}s` }}>
+            <div className="orb" style={{ animationDuration: `${r.dur}s`, animationDirection: r.dir }}>
+              {r.ids.map((n, i) => <Card key={n} n={n} size={r.size} ang={(360 / r.ids.length) * i + k * 30} dur={r.dur} dir={r.dir} />)}
+            </div>
+          </div>
+        ))}
+        <div className="sp-logo"><Logo size={132} /></div>
+      </div>
       <div className="sp-name">ShopOn</div>
       <div className="sp-pill">Shop live ››</div>
       <div className="sp-quote">Every Win matters</div>

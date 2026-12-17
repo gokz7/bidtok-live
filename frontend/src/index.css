@@ -992,3 +992,21 @@ input[type='date'].input { color-scheme: dark; }
 .auth-hero { width: 84px; height: 84px; background: none; box-shadow: none; border-radius: 0; margin-bottom: 20px; }
 .sellrow .sr-ic { color: var(--yellow); }
 .sp-photo { object-fit: cover; border-radius: 18px; border: 3px solid #fff; box-shadow: 0 10px 24px rgba(194, 24, 91, 0.28); filter: none; }
+
+/* ---- v16: orbit splash ---- */
+.splash .sp-item { display: none; }
+.sp-stage { position: relative; width: min(100vw, 380px); height: min(100vw, 380px); flex: none; display: grid; place-items: center; }
+.sp-stage .sp-logo { position: relative; z-index: 3; }
+.orb-in { position: absolute; inset: 0; animation: orbin 1s cubic-bezier(0.2, 1.25, 0.4, 1) both; }
+.orb { position: absolute; inset: 0; animation: orbspin 20s linear infinite; }
+@keyframes orbin { from { transform: scale(0.05) rotate(-90deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes orbspin { to { transform: rotate(360deg); } }
+.orb-slot { position: absolute; left: 50%; top: 50%; display: block; }
+.orb-card { width: 100%; height: 100%; object-fit: contain; animation: orbspin 20s linear infinite; filter: drop-shadow(0 8px 10px rgba(194, 24, 91, 0.25)); }
+.orb-card.sp-photo { object-fit: cover; border-radius: 16px; border: 3px solid #fff; box-shadow: 0 10px 22px rgba(194, 24, 91, 0.3); filter: none; }
+.sp-ripple { position: absolute; left: 50%; top: 50%; width: 140px; height: 140px; margin: -70px 0 0 -70px; border-radius: 50%; border: 2px solid rgba(240, 38, 122, 0.45); animation: ripple 2.4s ease-out infinite; }
+.sp-ripple.r2 { animation-delay: 0.8s; } .sp-ripple.r3 { animation-delay: 1.6s; }
+@keyframes ripple { from { transform: scale(0.8); opacity: 0.9; } to { transform: scale(2.6); opacity: 0; } }
+.sp-name, .sp-pill, .sp-quote { position: relative; z-index: 3; }
+.sp-name { margin-top: 4px; }
+.sp-quote { margin-top: 22px; }
