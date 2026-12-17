@@ -30,5 +30,23 @@ const b = await mk({ title: 'No bids lot' });
 r = await call('POST', `/api/auctions/${b.id}/end`, S); check('ending with no bids is fine, no sale', r.status === 200 && r.data.sold === false);
 r = await call('GET', '/api/orders', B1); check('no order for a lot nobody bid on', !r.data.orders.some((x) => x.auctionId === b.id));
 
+// ---------- removing an unpaid order from the cart ----------
+r = await call('GET', '/api/orders', B2); const ord = r.data.orders.find((x) => x.auctionId === a.id);
+r = await call('DELETE', `/api/orders/${ord.id}`, B1); check('someone else cannot remove my order', r.status === 404);
+r = await call('DELETE', `/api/orders/${ord.id}`, B2); check('winner removes the unpaid won item', r.status === 200);
+r = await call('GET', '/api/saves', B2); check('it leaves the cart', !r.data.cart.includes(a.id));
+r = await call('GET', '/api/orders', B2); check('and the orders list', !r.data.orders.some((x) => x.auctionId === a.id));
+r = await call('DELETE', `/api/orders/${ord.id}`, B2); check('removing twice is refused', r.status === 404);
+r = await call('POST', `/api/orders/${ord.id}/pay-simulated`, B2, {}); check('a removed order cannot be paid', r.status === 404);
+const fx = (await call('GET', '/api/auctions', B1)).data.auctions.find((x) => x.kind === 'fixed' && x.status === 'active' && x.stock > 1);
+if (fx) {
+  const before = fx.stock;
+  r = await call('POST', `/api/auctions/${fx.id}/buy-now`, B1, { qty: 1 }); check('buy a product', r.status === 200);
+  const o2 = (await call('GET', '/api/orders', B1)).data.orders.find((x) => x.auctionId === fx.id && x.status === 'pending_payment');
+  r = await call('DELETE', `/api/orders/${o2.id}`, B1); check('remove the unpaid product order', r.status === 200);
+  const after = (await call('GET', `/api/auctions/${fx.id}`, B1)).data.auction.stock;
+  check('stock goes back', after === before, `${before} -> ${after}`);
+}
+
 console.log(failed ? `\n${failed} FAILED` : '\nALL CHECKS PASSED');
 process.exit(failed ? 1 : 0);

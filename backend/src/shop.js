@@ -38,6 +38,22 @@ export async function savedLots(userId, kind) {
 
 // Buys every cart lot with Buy Now. Each purchase is its own safe transaction, so a lot that sold
 // out in the meantime fails alone and the rest still go through.
+// The buyer drops an order they have not paid for (a won auction or a Buy Now they changed their mind about).
+// Products go back into stock. A won auction stays ended; the seller is told and can relist it.
+export async function removeUnpaidOrder(userId, orderId) {
+  return tx(async (t) => {
+    const o = await t.get('SELECT * FROM orders WHERE id = ? AND user_id = ? FOR UPDATE', orderId, userId);
+    if (!o) throw new HttpError(404, 'Order not found');
+    if (o.status !== 'pending_payment') throw new HttpError(409, 'Only unpaid orders can be removed');
+    const a = await t.get('SELECT seller_id, removed, kind FROM auctions WHERE id = ?', o.auction_id);
+    const buyer = await t.get('SELECT username FROM users WHERE id = ?', userId);
+    await t.run('DELETE FROM orders WHERE id = ?', orderId);
+    if (a && o.kind === 'fixed' && !a.removed) await t.run("UPDATE auctions SET stock = COALESCE(stock, 0) + ?, status = 'active' WHERE id = ?", o.qty || 1, o.auction_id);
+    if (a) await notify(t, a.seller_id, 'cancelled', `@${buyer.username} removed their unpaid order for ${o.title} (${rupees(o.price)}).`, { auctionId: o.auction_id });
+    return { ok: true, kind: o.kind, auctionId: o.auction_id };
+  });
+}
+
 export async function checkoutCart(userId, onBought) {
   const items = await db.all("SELECT auction_id AS id FROM saves WHERE user_id = ? AND kind = 'cart' ORDER BY created_at", userId);
   const bought = [];

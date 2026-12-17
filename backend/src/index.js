@@ -18,7 +18,7 @@ import { listAddresses, addAddress, setDefault, deleteAddress, deliveryFor } fro
 import { conversations, thread, send as sendDm, dmUnread } from './messages.js';
 import {
   toggleSave, saveIds, savedLots, myBids, checkoutCart, addReview, reviewsFor, toggleHelpful,
-  sellerOrders, setShipping, notifyPaid, inbox, unreadCount, markAllRead,
+  sellerOrders, removeUnpaidOrder, setShipping, notifyPaid, inbox, unreadCount, markAllRead,
 } from './shop.js';
 import {
   HttpError, paddle, getAuction, listAuctions, recentBids, recentChat, addChat,
@@ -420,6 +420,7 @@ app.get('/api/me/bids', auth, h(async (req) => ({ bids: (await myBids(req.user.i
 app.get('/api/saves', auth, h((req) => saveIds(req.user.id)));
 app.get('/api/saves/:kind', auth, h(async (req) => ({ auctions: (await savedLots(req.user.id, req.params.kind)).map(view) })));
 app.post('/api/saves/:kind/:id', auth, rateLimit('save', 120, 60_000, uid), h((req) => toggleSave(req.user.id, toId(req.params.id), req.params.kind)));
+app.delete('/api/orders/:id', auth, rateLimit('rmorder', 30, 60_000, uid), h(async (req) => { const r = await removeUnpaidOrder(req.user.id, toId(req.params.id)); if (r.kind === 'fixed') lobbyUpdate(); return { ok: true }; }));
 app.post('/api/cart/checkout', auth, rateLimit('checkout', 10, 60_000, uid), h((req) => checkoutCart(req.user.id, afterEnd)));
 
 app.post('/api/orders/:id/review', auth, rateLimit('review', 20, 600_000, uid), h((req) => addReview(req.user.id, toId(req.params.id), req.body?.rating, req.body?.text)));

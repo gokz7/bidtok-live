@@ -13,6 +13,7 @@ export default function Cart({ onBack, onOpen, onOrders, onAddress, toast }) {
   const [addrs, setAddrs] = useState(null);
   const [pick, setPick] = useState(null);
   const [won, setWon] = useState([]);
+  const [askRm, setAskRm] = useState(null);
 
   const load = () => api.get('/api/saves/cart').then((r) => setItems(r.auctions)).catch((e) => { toast(e.message); setItems([]); });
   useEffect(() => { load(); api.get('/api/orders').then((r) => setWon((r.orders || []).filter((o) => o.kind === 'auction' && o.status === 'pending_payment'))).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -58,7 +59,12 @@ export default function Cart({ onBack, onOpen, onOrders, onAddress, toast }) {
                 <div className="mini">@{o.sellerName} · your price</div>
                 <div className="acts">
                   <span className="price num">{money(o.price * (o.qty || 1))}</span>
-                  <button className="btn btn-accent btn-sm" onClick={onOrders}>Pay now</button>
+                  <span style={{ display: 'flex', gap: 8 }}>
+                    <button className={'del-btn' + (askRm === o.id ? ' arm' : '')} aria-label="Remove from cart"
+                      onClick={async () => { if (askRm !== o.id) { setAskRm(o.id); return; } setAskRm(null); try { await api.del(`/api/orders/${o.id}`); setWon((l) => l.filter((x) => x.id !== o.id)); await refresh(); toast('Removed from cart'); } catch (e) { toast(e.message); } }}>
+                      {askRm === o.id ? 'Tap to remove' : <Trash2 size={16} />}</button>
+                    <button className="btn btn-accent btn-sm" onClick={onOrders}>Pay now</button>
+                  </span>
                 </div>
               </div>
             </div>
