@@ -85,7 +85,7 @@ export default function Discover({ onOpen, onNav, cat0 = 'All', q0 = '' }) {
           <input placeholder="Search ShopOn" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" aria-label="Search products" />
           {q && <button type="button" className="clear" onClick={() => setQ('')} aria-label="Clear search"><X size={18} /></button>}
         </form>
-        <button className="hm-ic" onClick={() => onNav('inbox')} aria-label="Messages"><MessageSquareText size={26} /></button>
+        <button className="hm-ic" onClick={() => onNav('inbox', { start: 'messages' })} aria-label="Messages"><MessageSquareText size={26} /></button>
         <button className="hm-ic" onClick={() => onNav('inbox')} aria-label="Notifications"><Bell size={26} /></button>
         <button className="hm-gift" onClick={() => onNav('cart')} aria-label="Cart"><ShoppingCart size={22} /></button>
       </div>

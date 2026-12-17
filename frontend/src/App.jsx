@@ -99,7 +99,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       {page?.name === 'inbox' && (
         <div className="app flush">
           <PageHead title="Inbox" onBack={back} />
-          <Inbox onOpenLot={(id) => { back(); openRoom(id); }} onOrders={(sales) => swap(sales && user.role === 'seller' ? 'sales' : 'orders')} onChat={openChat} />
+          <Inbox start={page.start} onOpenLot={(id) => { back(); openRoom(id); }} onOrders={(sales) => swap(sales && user.role === 'seller' ? 'sales' : 'orders')} onChat={openChat} />
         </div>
       )}
       {page?.name === 'cart' && <Cart onBack={back} onOpen={openRoom} onOrders={() => swap('orders')} onAddress={() => nav('address')} toast={toast} />}
@@ -129,7 +129,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       {!page && (
         <>
           <div className="app">
-            {tab === 'discover' && <Discover key={cat0 + '|' + q0} cat0={cat0} q0={q0} onOpen={openRoom} onNav={(t) => (t === 'cart' || t === 'inbox' ? nav(t) : setTab(t))} />}
+            {tab === 'discover' && <Discover key={cat0 + '|' + q0} cat0={cat0} q0={q0} onOpen={openRoom} onNav={(t, p) => (t === 'cart' || t === 'inbox' ? nav(t, p) : setTab(t))} />}
             {tab === 'categories' && <Categories onCart={() => nav('cart')} onSearch={(t) => { setQ0(t); setCat0('All'); setTab('discover'); window.scrollTo(0, 0); }} onPick={(c) => { setQ0(''); setCat0(c); setTab('discover'); window.scrollTo(0, 0); }} />}
             {tab === 'activity' && <Activity onOpen={openRoom} onOrders={() => nav('orders')} onBrowse={() => { setCat0('All'); setQ0(''); setTab('discover'); }} onCart={() => nav('cart')} />}
             {tab === 'profile' && <Account user={user} onNav={nav} onLogout={onLogout} onOnboard={() => setOnboard('hub')} toast={toast} />}

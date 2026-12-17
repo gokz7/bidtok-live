@@ -21,9 +21,9 @@ function EmptyArt() {
   );
 }
 
-export default function Inbox({ onOpenLot, onOrders, onChat }) {
+export default function Inbox({ onOpenLot, onOrders, onChat, start = null }) {
   const { setUnread, unread: nUnread, dmUnread } = useShop();
-  const [view, setView] = useState(null); // null | shopping | account | messages
+  const [view, setView] = useState(start === 'messages' ? 'messages' : null); // null | shopping | account | messages
   const [items, setItems] = useState(null);
   const [convs, setConvs] = useState(null);
   const [err, setErr] = useState('');
