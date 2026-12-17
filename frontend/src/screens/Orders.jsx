@@ -48,7 +48,7 @@ function ReviewSheet({ o, onClose, onDone, toast }) {
   );
 }
 
-export default function Orders({ user, toast, onBack, onOpen, startSales, startTab }) {
+export default function Orders({ user, toast, onBack, onOpen, onAddress, startSales, startTab }) {
   const [view, setView] = useState(startSales && user.role === 'seller' ? 'sales' : 'buy');
   const [tab, setTab] = useState(startTab || 'all');
   const [orders, setOrders] = useState(null);
@@ -78,7 +78,7 @@ export default function Orders({ user, toast, onBack, onOpen, startSales, startT
         await new Promise((resolve, reject) => {
           const rz = new window.Razorpay({
             key: intent.keyId, amount: intent.amount, currency: intent.currency, order_id: intent.orderId,
-            name: intent.name, description: intent.description, theme: { color: '#FE2C55' },
+            name: intent.name, description: intent.description, theme: { color: '#f0267a' },
             handler: (resp) => api.post(`/api/orders/${o.id}/verify`, resp).then(resolve, reject),
             modal: { ondismiss: () => reject(new Error('Payment cancelled')) },
           });
@@ -91,7 +91,10 @@ export default function Orders({ user, toast, onBack, onOpen, startSales, startT
         toast('Paid (demo mode, no real money)');
       }
       await load();
-    } catch (e) { toast(e.message); } finally { setBusyId(null); }
+    } catch (e) {
+      toast(e.message);
+      if (/address/i.test(e.message) && onAddress) onAddress();
+    } finally { setBusyId(null); }
   }
   async function step(o, what) {
     setBusyId(o.id);
@@ -137,6 +140,7 @@ export default function Orders({ user, toast, onBack, onOpen, startSales, startT
                 <div className="price num" style={{ marginTop: 6 }}>{money(o.price)}{o.qty > 1 && <span className="mini" style={{ marginLeft: 8, fontWeight: 600 }}>x{o.qty}</span>}</div>
               </div>
             </div>
+            {o.shipTo && <div className="ship-to"><b>{sale ? 'Ship to' : 'Delivering to'}</b> {o.shipTo.name} · {o.shipTo.line1}{o.shipTo.line2 ? ', ' + o.shipTo.line2 : ''}, {o.shipTo.city}, {o.shipTo.state} {o.shipTo.pincode}{sale ? ' · ' + o.shipTo.phone : ''}</div>}
             {open === o.id && <Timeline o={o} />}
             <div className="order-foot">
               <button className="btn btn-ghost btn-sm" onClick={() => setOpen(open === o.id ? null : o.id)}>{open === o.id ? 'Hide tracking' : 'Track order'}</button>

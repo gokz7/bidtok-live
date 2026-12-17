@@ -102,9 +102,9 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
           <Inbox onOpenLot={(id) => { back(); openRoom(id); }} onOrders={(sales) => swap(sales && user.role === 'seller' ? 'sales' : 'orders')} onChat={openChat} />
         </div>
       )}
-      {page?.name === 'cart' && <Cart onBack={back} onOpen={openRoom} onOrders={() => swap('orders')} toast={toast} />}
+      {page?.name === 'cart' && <Cart onBack={back} onOpen={openRoom} onOrders={() => swap('orders')} onAddress={() => nav('address')} toast={toast} />}
       {page?.name === 'saved' && <Saved onBack={back} onOpen={openRoom} toast={toast} />}
-      {(page?.name === 'orders' || page?.name === 'sales') && <Orders key={page.name + (page.startTab || '')} user={user} startSales={page.name === 'sales'} startTab={page.startTab} onBack={back} onOpen={openRoom} toast={toast} />}
+      {(page?.name === 'orders' || page?.name === 'sales') && <Orders key={page.name + (page.startTab || '')} user={user} startSales={page.name === 'sales'} startTab={page.startTab} onBack={back} onOpen={openRoom} onAddress={() => nav('address')} toast={toast} />}
       {page?.name === 'listing' && <ListingWizard key={page.id || 'new'} id={page.id} toast={toast} onClose={back} onDone={() => back()} />}
       {page?.name === 'showwiz' && <ShowWizard key={page.id || 'new'} id={page.id} toast={toast} onDone={back} />}
       {page?.name === 'hub' && <SellerHub onBack={back} nav={nav} onOpen={openRoom} onStartShow={startShow} onOpenShow={openShow} toast={toast} startTab={page.tab} />}

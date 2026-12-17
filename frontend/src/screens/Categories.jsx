@@ -4,8 +4,9 @@ import { api } from '../api.js';
 import { CATEGORIES, CatImg } from '../ui.jsx';
 
 const TABS = [['rec', 'Recommended'], ['pop', 'Popular'], ['az', 'A-Z']];
-const viewersText = (n, live = 0) => (n > 0 ? `${n} Viewer${n === 1 ? '' : 's'}` : `${live} live`);
-const Dot = () => <span className="vdot"><BarChart3 size={10} strokeWidth={3} /></span>;
+// "live" only when a seller is really streaming; otherwise say how many items are for sale
+const viewersText = (n, live = 0, items = 0) => (n > 0 ? `${n} Viewer${n === 1 ? '' : 's'}` : live > 0 ? `${live} live` : items > 0 ? `${items} item${items === 1 ? '' : 's'}` : 'No items yet');
+const Dot = ({ on = true }) => <span className={'vdot' + (on ? '' : ' off')}><BarChart3 size={10} strokeWidth={3} /></span>;
 
 // Categories tab: Trending Today strip, then every category as a card with its live viewers.
 export default function Categories({ onPick, onSearch, onCart }) {
@@ -18,18 +19,18 @@ export default function Categories({ onPick, onSearch, onCart }) {
       const c = {};
       for (const a of r.auctions) {
         if (a.status !== 'active') continue;
-        const x = c[a.category] || (c[a.category] = { live: 0, viewers: 0 });
-        x.live += 1;
-        if (a.streaming) x.viewers += a.viewers || 0;
+        const x = c[a.category] || (c[a.category] = { live: 0, items: 0, viewers: 0 });
+        x.items += 1;
+        if (a.streaming) { x.live += 1; x.viewers += a.viewers || 0; }
       }
       setStats(c);
     }).catch(() => {});
   }, []);
   const v = (c) => stats[c]?.viewers || 0;
-  const trending = useMemo(() => CATEGORIES.filter((c) => stats[c]?.live).sort((a, b) => v(b) - v(a) || stats[b].live - stats[a].live).slice(0, 10), [stats]); // eslint-disable-line react-hooks/exhaustive-deps
+  const trending = useMemo(() => CATEGORIES.filter((c) => stats[c]?.items).sort((a, b) => v(b) - v(a) || stats[b].live - stats[a].live || stats[b].items - stats[a].items).slice(0, 10), [stats]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => {
     if (tab === 'az') return [...CATEGORIES].sort((a, b) => a.localeCompare(b));
-    if (tab === 'pop') return [...CATEGORIES].sort((a, b) => v(b) - v(a) || (stats[b]?.live || 0) - (stats[a]?.live || 0));
+    if (tab === 'pop') return [...CATEGORIES].sort((a, b) => v(b) - v(a) || (stats[b]?.live || 0) - (stats[a]?.live || 0) || (stats[b]?.items || 0) - (stats[a]?.items || 0));
     return CATEGORIES;
   }, [tab, stats]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -50,7 +51,7 @@ export default function Categories({ onPick, onSearch, onCart }) {
             {trending.map((c) => (
               <button key={c} className="trend-i" onClick={() => onPick(c)}>
                 <span className="tr-img"><CatImg c={c} size={38} /></span>
-                <span className="tr-t"><b>{c}</b><span><Dot />{viewersText(v(c), stats[c]?.live)}</span></span>
+                <span className="tr-t"><b>{c}</b><span><Dot on={v(c) > 0 || !!stats[c]?.live} />{viewersText(v(c), stats[c]?.live, stats[c]?.items)}</span></span>
               </button>
             ))}
           </div>
@@ -64,7 +65,7 @@ export default function Categories({ onPick, onSearch, onCart }) {
           <button key={c} className="cx-card" onClick={() => onPick(c)}>
             <b>{c}</b>
             <span className="cx-img"><CatImg c={c} size={78} /></span>
-            <span className="cx-v"><Dot />{viewersText(v(c), stats[c]?.live)}</span>
+            <span className="cx-v"><Dot on={v(c) > 0 || !!stats[c]?.live} />{viewersText(v(c), stats[c]?.live, stats[c]?.items)}</span>
           </button>
         ))}
       </div>

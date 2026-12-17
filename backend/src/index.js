@@ -14,7 +14,7 @@ import { db, dbMode } from './db.js';
 import { seed } from './seed.js';
 import { sendMail, mailEnabled, resetEmail } from './mail.js';
 import { setPing } from './notify.js';
-import { listAddresses, addAddress, setDefault, deleteAddress } from './addresses.js';
+import { listAddresses, addAddress, setDefault, deleteAddress, deliveryFor } from './addresses.js';
 import { conversations, thread, send as sendDm, dmUnread } from './messages.js';
 import {
   toggleSave, saveIds, savedLots, myBids, checkoutCart, addReview, reviewsFor, toggleHelpful,
@@ -499,7 +499,7 @@ app.get('/api/shows/:id/console', auth, h(async (req) => { sellerOnly(req); retu
 // any signed-in viewer: which lot of this show is running right now?
 app.get('/api/shows/:id/live', auth, h(async (req) => showLiveInfo(toId(req.params.id))));
 app.post('/api/shows/:id/cancel', auth, h(async (req) => { sellerOnly(req); return cancelShow(req.user.id, sid(req)); }));
-app.get('/api/seller/orders', auth, h(async (req) => { sellerOnly(req); return { orders: await sellerOrders(req.user.id) }; }));
+app.get('/api/seller/orders', auth, h(async (req) => { sellerOnly(req); return { orders: (await sellerOrders(req.user.id)).map(withShip) }; }));
 app.post('/api/orders/:id/ship', auth, rateLimit('ship', 60, 60_000, uid), h((req) => { sellerOnly(req); return setShipping(req.user.id, toId(req.params.id), 'ship'); }));
 app.post('/api/orders/:id/deliver', auth, rateLimit('ship', 60, 60_000, uid), h((req) => { sellerOnly(req); return setShipping(req.user.id, toId(req.params.id), 'deliver'); }));
 
@@ -508,7 +508,8 @@ app.get('/api/notifications/unread', auth, h(async (req) => ({ unread: await unr
 app.post('/api/notifications/read', auth, h(async (req) => { await markAllRead(req.user.id); return { ok: true }; }));
 
 // ---------- orders & payments ----------
-app.get('/api/orders', auth, h(async (req) => ({ orders: await ordersFor(req.user.id), payments: razorpayEnabled() ? 'razorpay' : 'simulated' })));
+const withShip = (o) => { const { ship_to: s, ...rest } = o; let shipTo = null; try { shipTo = s ? JSON.parse(s) : null; } catch { /* ignore */ } return { ...rest, shipTo }; };
+app.get('/api/orders', auth, h(async (req) => ({ orders: (await ordersFor(req.user.id)).map(withShip), payments: razorpayEnabled() ? 'razorpay' : 'simulated' })));
 
 async function myOrder(req) {
   const o = await db.get('SELECT * FROM orders WHERE id = ? AND user_id = ?', toId(req.params.id), req.user.id);
@@ -521,8 +522,9 @@ app.post('/api/orders/:id/pay-intent', auth, ha(async (req) => {
   const o = await myOrder(req);
   if (o.status !== 'pending_payment') throw new HttpError(409, 'This order is already paid');
   if (!razorpayEnabled()) throw new HttpError(409, 'Razorpay is not configured on this server');
+  const ship = await deliveryFor(req.user.id, req.body?.addressId);
   const rzpId = await createRazorpayOrder(o);
-  await db.run('UPDATE orders SET razorpay_order_id = ? WHERE id = ? AND status = ?', rzpId, o.id, 'pending_payment');
+  await db.run('UPDATE orders SET razorpay_order_id = ?, ship_to = ? WHERE id = ? AND status = ?', rzpId, JSON.stringify(ship), o.id, 'pending_payment');
   return { keyId: publicKeyId(), orderId: rzpId, amount: o.price * 100, currency: 'INR', name: 'ShopOn', description: o.title };
 }));
 
@@ -543,7 +545,8 @@ app.post('/api/orders/:id/pay-simulated', auth, h(async (req) => {
   const o = await myOrder(req);
   if (razorpayEnabled()) throw new HttpError(409, 'Use the real checkout');
   if (o.status !== 'pending_payment') throw new HttpError(409, 'This order is already paid');
-  await db.run("UPDATE orders SET status = 'paid_simulated', paid_at = ? WHERE id = ? AND status = 'pending_payment'", Date.now(), o.id);
+  const ship = await deliveryFor(req.user.id, req.body?.addressId);
+  await db.run("UPDATE orders SET status = 'paid_simulated', paid_at = ?, ship_to = ? WHERE id = ? AND status = 'pending_payment'", Date.now(), JSON.stringify(ship), o.id);
   await notifyPaid(o.id);
   return { ok: true, status: 'paid_simulated' };
 }));

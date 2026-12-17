@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 import { ShoppingCart, Trash2 } from 'lucide-react';
 import { api, mediaUrl } from '../api.js';
-import { money, PageHead, Empty } from '../ui.jsx';
+import { money, PageHead, Empty, Sheet } from '../ui.jsx';
 import { useShop } from '../store.jsx';
 
-export default function Cart({ onBack, onOpen, onOrders, toast }) {
+export default function Cart({ onBack, onOpen, onOrders, onAddress, toast }) {
   const { refresh, toggle } = useShop();
   const [items, setItems] = useState(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState([]);
+  const [review, setReview] = useState(false);
+  const [addrs, setAddrs] = useState(null);
+  const [pick, setPick] = useState(null);
 
   const load = () => api.get('/api/saves/cart').then((r) => setItems(r.auctions)).catch((e) => { toast(e.message); setItems([]); });
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -20,10 +23,20 @@ export default function Cart({ onBack, onOpen, onOrders, toast }) {
     setItems((l) => l.filter((x) => x.id !== a.id));
     await toggle('cart', a.id);
   }
+  async function openReview() {
+    setReview(true); setAddrs(null);
+    try {
+      const r = await api.get('/api/addresses');
+      setAddrs(r.addresses);
+      setPick((r.addresses.find((a) => a.isDefault) || r.addresses[0])?.id ?? null);
+    } catch (e) { toast(e.message); setAddrs([]); }
+  }
   async function checkout() {
     setBusy(true);
     try {
+      if (pick) await api.post(`/api/addresses/${pick}/default`);
       const r = await api.post('/api/cart/checkout');
+      setReview(false);
       await refresh();
       if (r.failed.length) { setFailed(r.failed); await load(); toast(r.bought.length ? `${r.bought.length} bought, ${r.failed.length} could not be bought` : 'Nothing could be bought'); }
       else { toast(`${r.bought.length} order${r.bought.length === 1 ? '' : 's'} placed. Pay for them now.`); onOrders(); }
@@ -52,8 +65,36 @@ export default function Cart({ onBack, onOpen, onOrders, toast }) {
       {items && items.length > 0 && (
         <div className="cartbar">
           <div className="total"><span className="mini">Total ({buyable.length} item{buyable.length === 1 ? '' : 's'})</span><b className="num">{money(total)}</b></div>
-          <button className="btn btn-accent" disabled={busy || buyable.length === 0} onClick={checkout}>{busy ? 'Placing...' : `Checkout (${buyable.length})`}</button>
+          <button className="btn btn-accent" disabled={busy || buyable.length === 0} onClick={openReview}>{`Checkout (${buyable.length})`}</button>
         </div>
+      )}
+      {review && (
+        <Sheet title="Review your order" onClose={() => !busy && setReview(false)}
+          footer={<button className="btn btn-accent btn-block" disabled={busy || !pick || buyable.length === 0} onClick={checkout}>{busy ? 'Placing...' : `Place order · ${money(total)}`}</button>}>
+          <div className="rv-list">
+            {buyable.map((a) => (
+              <div className="rv-item" key={a.id}>
+                <span className="rv-th">{a.imageUrl ? <img src={mediaUrl(a.imageUrl)} alt="" /> : a.emoji}</span>
+                <span className="rv-t">{a.title}<small>@{a.sellerName}</small></span>
+                <b className="num">{money(a.buyNowPrice)}</b>
+              </div>
+            ))}
+          </div>
+          <div className="rv-total"><span>Total</span><b className="num">{money(total)}</b></div>
+          <h4 className="rv-h">Deliver to</h4>
+          {!addrs && <div className="sk" style={{ height: 70 }} />}
+          {addrs && addrs.length === 0 && (
+            <div className="rv-none">You have no delivery address yet.<button className="btn btn-outline btn-sm" onClick={() => { setReview(false); onAddress(); }}>Add an address</button></div>
+          )}
+          {addrs && addrs.map((a) => (
+            <button key={a.id} className={'rv-addr' + (pick === a.id ? ' on' : '')} onClick={() => setPick(a.id)}>
+              <i />
+              <span><b>{a.name}</b> · {a.phone}<small>{a.line1}{a.line2 ? ', ' + a.line2 : ''}, {a.city}, {a.state} {a.pincode}</small></span>
+            </button>
+          ))}
+          {addrs && addrs.length > 0 && <button className="rv-link" onClick={() => { setReview(false); onAddress(); }}>Add or edit addresses</button>}
+          <p className="mini" style={{ marginTop: 12 }}>Your order is placed now. You pay for it on the next screen.</p>
+        </Sheet>
       )}
     </div>
   );

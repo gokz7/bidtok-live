@@ -15,7 +15,7 @@ function ShowCard({ a, left, onOpen }) {
       <div className="sh-host"><Avatar name={a.sellerName} /><b>{a.sellerName}</b></div>
       <div className="sh-media">
         {a.imageUrl ? <img src={mediaUrl(a.imageUrl)} alt="" loading="lazy" /> : <CatImg c={a.category} size={84} />}
-        {live && a.streaming ? <span className="livepill">Live • {a.viewers}</span> : !live ? <span className="livepill off">{fixed ? 'Sold out' : 'Ended'}</span> : !fixed ? <span className="livepill auc">{clock(left)}</span> : null}
+        {live && a.streaming ? <span className="livepill">Live • {a.viewers}</span> : !live ? <span className="livepill off">{fixed ? 'Sold out' : 'Ended'}</span> : !fixed ? <span className="livepill auc">Auction · {clock(left)}</span> : <span className="livepill buy">Buy now</span>}
       </div>
       <div className="sh-title">{a.title}</div>
       <div className="sh-sub"><em>{a.category}</em> • {money(a.currentBid)}{fixed ? '' : a.bidCount ? ` · ${a.bidCount} bids` : ' starts'}</div>
@@ -69,7 +69,7 @@ export default function Discover({ onOpen, onNav, cat0 = 'All', q0 = '' }) {
     else if (sort === 'low') r = [...r].sort((a, b) => a.currentBid - b.currentBid);
     else if (sort === 'high') r = [...r].sort((a, b) => b.currentBid - a.currentBid);
     else if (sort === 'bids') r = [...r].sort((a, b) => b.bidCount - a.bidCount);
-    else r = [...r].sort((a, b) => live(a) - live(b) || (b.streaming ? 1 : 0) - (a.streaming ? 1 : 0) || b.viewers - a.viewers);
+    else r = [...r].sort((a, b) => live(a) - live(b) || (b.streaming ? 1 : 0) - (a.streaming ? 1 : 0) || b.viewers - a.viewers || (a.kind === 'auction' ? 0 : 1) - (b.kind === 'auction' ? 0 : 1) || a.endsAt - b.endsAt); // live streams first, then auctions ending soonest, then products
     return r;
   }, [items, cat, q, sort, f]);
 

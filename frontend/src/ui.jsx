@@ -90,6 +90,7 @@ export function Sheet({ title, onClose, children, footer }) {
   return (
     <div className="scrim" onClick={onClose}>
       <div className="sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        {!title && <button className="sheet-x" onClick={onClose} aria-label="Close"><X size={18} /></button>}
         {title && (
           <div className="sheet-head">
             <h3>{title}</h3>

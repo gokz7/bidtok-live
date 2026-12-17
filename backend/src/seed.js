@@ -65,6 +65,10 @@ export async function seed({ reset = false } = {}) {
     for (const [username, email, role] of USERS) {
       ids[email] = await t.insert('INSERT INTO users (username, email, password_hash, role, created_at) VALUES (?,?,?,?,?)', username, email, hash, role, now);
     }
+    for (const [username, email] of USERS) {
+      await t.run('INSERT INTO addresses (user_id, name, phone, line1, line2, city, state, pincode, is_default, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        ids[email], username, '9876543210', '12 Demo Street, Anna Nagar', 'Near the park', 'Chennai', 'Tamil Nadu', '600040', true, now);
+    }
     const auctionIds = [];
     for (const [i, [email, title, subtitle, emoji, category, cond, size, start, buyNow, inc, minutes]] of LOTS.entries()) {
       auctionIds.push(

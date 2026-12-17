@@ -61,3 +61,12 @@ export function deleteAddress(userId, id) {
     return { ok: true };
   });
 }
+
+// Where an order will be delivered: the address the buyer picked, else their default. Saved on the order as a snapshot.
+export async function deliveryFor(userId, addressId) {
+  const list = await listAddresses(userId);
+  const pick = addressId ? list.find((a) => a.id === Number(addressId)) : list.find((a) => a.isDefault) || list[0];
+  if (addressId && !pick) throw new HttpError(400, 'That delivery address was not found');
+  if (!pick) throw new HttpError(400, 'Add a delivery address first');
+  return pick;
+}

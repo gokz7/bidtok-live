@@ -19,7 +19,8 @@
     "test:sell": "node test/sell.mjs",
     "test:show": "node test/show.mjs",
     "test:admin": "node test/admin.mjs",
-    "test:delete": "node test/delete.mjs"
+    "test:delete": "node test/delete.mjs",
+    "test:checkout": "node test/checkout.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

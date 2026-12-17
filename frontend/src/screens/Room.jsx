@@ -362,7 +362,7 @@ export default function Room({ id, user, onBack, onPay, onSeller, onChat, onSwit
         </Sheet>
       )}
       {sheet && <ProductSheet a={a} user={user} live={live} canBuyNow={!!canBuyNow && !busy} onBuyNow={() => setConfirmBuy(true)} onClose={() => setSheet(false)} toast={toast} onSeller={onSeller} onChat={onChat} />}
-      {confirmBuy && <Confirm title="Buy now?" text={`You will buy ${q > 1 ? q + ' items' : 'this'} for ${money(a.buyNowPrice * q)}. You pay for it next.`} ok="Buy now" onYes={buyNow} onNo={() => setConfirmBuy(false)} />}
+      {confirmBuy && <Confirm title="Buy now?" text={`You will buy ${q > 1 ? q + ' items' : 'this'} for ${money(a.buyNowPrice * q)}. You choose the delivery address and pay on the next screen.`} ok="Buy now" onYes={buyNow} onNo={() => setConfirmBuy(false)} />}
     </div>
   );
 }

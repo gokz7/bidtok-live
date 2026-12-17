@@ -103,7 +103,7 @@ export const sellerOrders = (sellerId) =>
   db.all(
     `SELECT o.id, o.auction_id AS "auctionId", o.title, o.emoji, o.image_url AS "imageUrl", o.price, o.qty, o.status,
             o.created_at AS "at", o.paid_at AS "paidAt", o.shipped_at AS "shippedAt", o.delivered_at AS "deliveredAt",
-            u.username AS "buyerName"
+            u.username AS "buyerName", o.ship_to
      FROM orders o JOIN auctions a ON a.id = o.auction_id JOIN users u ON u.id = o.user_id
      WHERE a.seller_id = ? ORDER BY o.id DESC`,
     sellerId

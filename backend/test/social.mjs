@@ -59,6 +59,8 @@ check('a new order shows as awaiting payment, units counted', r.data.stats.toPay
 
 // ---------- addresses ----------
 const good = { name: 'Gokul K', phone: '9876543210', line1: '12 Gandhi Street, Anna Nagar', line2: 'Near park', city: 'Chennai', state: 'Tamil Nadu', pincode: '600040' };
+// demo buyers now come with a seeded address; start these checks from a clean slate
+for (const who of [buyer, buyer2]) for (const x of (await call('GET', '/api/addresses', who.t)).data.addresses) await call('DELETE', `/api/addresses/${x.id}`, who.t);
 r = await call('GET', '/api/addresses', null); check('addresses need login', r.status === 401);
 r = await call('POST', '/api/addresses', buyer.t, { ...good, phone: '12345' }); check('bad phone refused', r.status === 400);
 r = await call('POST', '/api/addresses', buyer.t, { ...good, pincode: '60004' }); check('bad PIN refused', r.status === 400);
