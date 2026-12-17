@@ -991,3 +991,4 @@ input[type='date'].input { color-scheme: dark; }
 .seg button, .hub-seg button { color: #8b7683; }
 .auth-hero { width: 84px; height: 84px; background: none; box-shadow: none; border-radius: 0; margin-bottom: 20px; }
 .sellrow .sr-ic { color: var(--yellow); }
+.sp-photo { object-fit: cover; border-radius: 18px; border: 3px solid #fff; box-shadow: 0 10px 24px rgba(194, 24, 91, 0.28); filter: none; }

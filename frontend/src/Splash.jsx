@@ -7,6 +7,15 @@ const ITEMS = [
   ['collectibles', '74%', '55%', 82, 0.2], ['video-games', '3%', '72%', 86, 0.6], ['jewellery', '58%', '78%', 76, 1], ['tech', '34%', '84%', 74, 1.4],
   ['trading-cards', '40%', '6%', 70, 0.9], ['home---garden', '76%', '84%', 72, 0.3],
 ];
+// Real photos: drop files named 1.jpg ... 10.jpg into frontend/public/splash/. Any slot without a photo falls back to the 3D picture.
+function Floater({ n, fallback, x, y, size, delay }) {
+  const [src, setSrc] = useState(`/splash/${n}.jpg`);
+  const photo = src.startsWith('/splash/');
+  return (
+    <img className={'sp-item' + (photo ? ' sp-photo' : '')} src={src} alt="" width={photo ? size : size} height={photo ? size : size}
+      onError={() => setSrc(`/cat/${fallback}.png`)} style={{ left: x, top: y, animationDelay: `${delay}s` }} />
+  );
+}
 export default function Splash({ onDone }) {
   const [out, setOut] = useState(false);
   useEffect(() => {
@@ -16,7 +25,7 @@ export default function Splash({ onDone }) {
   }, [onDone]);
   return (
     <div className={'splash' + (out ? ' out' : '')}>
-      {ITEMS.map(([e, x, y, s, d], i) => <img key={i} className="sp-item" src={`/cat/${e}.png`} alt="" width={s} height={s} onError={(ev) => { ev.currentTarget.style.display = 'none'; }} style={{ left: x, top: y, animationDelay: `${d}s` }} />)}
+      {ITEMS.map(([e, x, y, s, d], i) => <Floater key={i} n={i + 1} fallback={e} x={x} y={y} size={s} delay={d} />)}
       <div className="sp-logo"><Logo size={132} /></div>
       <div className="sp-name">ShopOn</div>
       <div className="sp-pill">Shop live ››</div>
