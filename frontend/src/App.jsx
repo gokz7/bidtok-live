@@ -98,7 +98,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
     <>
       {page?.name === 'inbox' && (
         <div className="app flush">
-          <PageHead title="Inbox" onBack={back} />
+          <PageHead title={page.start === 'messages' ? 'Messages' : 'Notifications'} onBack={back} />
           <Inbox start={page.start} onOpenLot={(id) => { back(); openRoom(id); }} onOrders={(sales) => swap(sales && user.role === 'seller' ? 'sales' : 'orders')} onChat={openChat} />
         </div>
       )}

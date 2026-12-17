@@ -66,11 +66,15 @@ export default function Inbox({ onOpenLot, onOrders, onChat, start = null }) {
     const titles = { shopping: 'Shopping', account: 'Account', messages: 'Messages' };
     return (
       <>
-        <div className="inbox-title" style={{ position: 'relative' }}>
-          <button className="tb-btn" style={{ position: 'absolute', left: 4 }} onClick={() => setView(null)} aria-label="Back"><ChevronLeft size={24} /></button>
-          {titles[view]}
-        </div>
-        <div className="inbox-band" style={{ height: 1 }} />
+        {!(start === 'messages' && view === 'messages') && (
+          <>
+          <div className="inbox-title" style={{ position: 'relative' }}>
+            <button className="tb-btn" style={{ position: 'absolute', left: 4 }} onClick={() => setView(null)} aria-label="Back"><ChevronLeft size={24} /></button>
+            {titles[view]}
+          </div>
+          <div className="inbox-band" style={{ height: 1 }} />
+          </>
+        )}
         {err && <div className="error" style={{ margin: 12 }}>{err}</div>}
         <div className="inbox-body">
           {view === 'shopping' && (items ? <List list={shop} title="No notifications yet" text="Notifications from shops will be shown here" /> : <div className="sk" style={{ height: 64, margin: 12 }} />)}
@@ -93,7 +97,6 @@ export default function Inbox({ onOpenLot, onOrders, onChat, start = null }) {
 
   return (
     <>
-      <h2 className="inbox-title">Inbox</h2>
       <div className="circles">
         <button className="circle" onClick={() => setView('shopping')}>
           <span className="disc orange"><ShoppingBag size={26} /></span>Shopping
