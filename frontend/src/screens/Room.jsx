@@ -30,7 +30,7 @@ function VideoStage({ auction, live, stream, isHost, canStream, chat, isStreamin
           {stream.hostLive ? (
             <>
               <button className="pillbtn" onClick={stream.flip} aria-label="Flip camera"><SwitchCamera size={16} /></button>
-              <button className="pillbtn red" onClick={auction.showId ? stream.stop : onEndStream}><VideoOff size={16} /> End stream</button>
+              <button className="pillbtn red" onClick={auction.showId || auction.kind === 'fixed' ? stream.stop : onEndStream}><VideoOff size={16} /> End stream</button>
             </>
           ) : (
             <button className="pillbtn red" disabled={stream.busy} onClick={stream.start}><Video size={16} /> {stream.busy ? 'Starting...' : 'Go live (camera)'}</button>
