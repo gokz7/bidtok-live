@@ -70,6 +70,7 @@ export default function Room({ id, user, onBack, onPay, onSeller, onChat, onSwit
   const [canStream, setCanStream] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [confirmBuy, setConfirmBuy] = useState(false);
+  const [askDel, setAskDel] = useState(false);
   const [qty, setQty] = useState(1);
   const [stockIn, setStockIn] = useState('');
   const [following, setFollowing] = useState(null);
@@ -340,7 +341,12 @@ export default function Room({ id, user, onBack, onPay, onSeller, onChat, onSwit
             {isHost && a.showId && <button className="btn btn-accent btn-block" style={{ marginTop: 12 }} onClick={() => setConsole(true)}>Open show console</button>}
           </div>
         ) : isHost ? (
-          <div className="muted" style={{ textAlign: 'center' }}>You're hosting this lot. Bids will appear live.</div>
+          <div>
+            <div className="muted" style={{ textAlign: 'center' }}>You're hosting this lot. Bids will appear live.</div>
+            {!a.showId && <button className={'del-btn' + (askDel ? ' arm' : '')} style={{ width: '100%', marginTop: 10, height: 42 }}
+              onClick={async () => { if (!askDel) { setAskDel(true); return; } try { await api.del(`/api/auctions/${a.id}`); toast('Listing deleted'); onBack(); } catch (e) { toast(e.message); setAskDel(false); } }}>
+              {askDel ? 'Tap again to delete this listing' : 'Delete this listing'}</button>}
+          </div>
         ) : (
           <>
             {canBuyNow && <button className="btn btn-ghost btn-block" style={{ marginBottom: 8 }} disabled={busy} onClick={() => setConfirmBuy(true)}>Buy Now {money(a.buyNowPrice)}</button>}

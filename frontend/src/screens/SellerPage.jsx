@@ -10,6 +10,7 @@ export default function SellerPage({ me, sellerId, onBack, onOpen, onChat, toast
   const [u, setU] = useState(null);
   const [rev, setRev] = useState(null);
   const [lots, setLots] = useState(null);
+  const [askDel, setAskDel] = useState(null);
   const [posts, setPosts] = useState(null);
   const [following, setFollowing] = useState(false);
   const [tab, setTab] = useState('shop');
@@ -54,7 +55,13 @@ export default function SellerPage({ me, sellerId, onBack, onOpen, onChat, toast
       </div>
       {tab === 'shop' && (!lots ? <CardSkeletons n={4} /> : active.length === 0
         ? <Empty icon={Store} title="Nothing for sale right now" text="Follow this seller to hear when they list something new." />
-        : <div className="grid">{active.map((a, i) => <ProductCard key={a.id} a={a} delay={i} left={a.endsAt - now} onOpen={onOpen} />)}</div>)}
+        : <div className="grid">{active.map((a, i) => (
+          <div key={a.id}>
+            <ProductCard a={a} delay={i} left={a.endsAt - now} onOpen={onOpen} />
+            {mine && <button className={'del-btn' + (askDel === a.id ? ' arm' : '')} style={{ width: '100%', marginTop: 6 }}
+              onClick={async () => { if (askDel !== a.id) { setAskDel(a.id); return; } setAskDel(null); try { await api.del(`/api/auctions/${a.id}`); toast('Deleted'); setLots((l) => l.filter((x) => x.id !== a.id)); } catch (e) { toast(e.message); } }}>
+              {askDel === a.id ? 'Tap again to delete' : 'Delete'}</button>}
+          </div>))}</div>)}
       {tab === 'videos' && <PostGrid posts={posts} onOpenLot={onOpen} />}
     </div>
   );
