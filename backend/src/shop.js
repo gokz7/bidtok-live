@@ -24,7 +24,10 @@ export async function toggleSave(userId, auctionId, kind) {
 
 export async function saveIds(userId) {
   const rows = await db.all('SELECT auction_id AS id, kind FROM saves WHERE user_id = ?', userId);
-  return { wish: rows.filter((r) => r.kind === 'wish').map((r) => r.id), cart: rows.filter((r) => r.kind === 'cart').map((r) => r.id) };
+  // auctions the user won but has not paid for sit in the cart at the price they won it for
+  const won = await db.all("SELECT auction_id AS id FROM orders WHERE user_id = ? AND kind = 'auction' AND status = 'pending_payment'", userId);
+  const cart = [...new Set([...rows.filter((r) => r.kind === 'cart').map((r) => r.id), ...won.map((r) => r.id)])];
+  return { wish: rows.filter((r) => r.kind === 'wish').map((r) => r.id), cart };
 }
 
 export async function savedLots(userId, kind) {

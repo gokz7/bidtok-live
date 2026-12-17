@@ -12,9 +12,10 @@ export default function Cart({ onBack, onOpen, onOrders, onAddress, toast }) {
   const [review, setReview] = useState(false);
   const [addrs, setAddrs] = useState(null);
   const [pick, setPick] = useState(null);
+  const [won, setWon] = useState([]);
 
   const load = () => api.get('/api/saves/cart').then((r) => setItems(r.auctions)).catch((e) => { toast(e.message); setItems([]); });
-  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); api.get('/api/orders').then((r) => setWon((r.orders || []).filter((o) => o.kind === 'auction' && o.status === 'pending_payment'))).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const buyable = (items || []).filter((a) => a.status === 'active');
   const total = buyable.reduce((n, a) => n + a.buyNowPrice, 0);
@@ -45,10 +46,28 @@ export default function Cart({ onBack, onOpen, onOrders, onAddress, toast }) {
 
   return (
     <div className="app flush">
-      <PageHead title={`Cart${items?.length ? ` (${items.length})` : ''}`} onBack={onBack} />
+      <PageHead title={`Cart${items?.length || won.length ? ` (${(items?.length || 0) + won.length})` : ''}`} onBack={onBack} />
+      {won.length > 0 && (
+        <>
+          <h3 className="ad-h" style={{ margin: '14px 0 6px' }}>To pay · won at your price</h3>
+          {won.map((o) => (
+            <div className="row-item" key={o.id}>
+              <button className="thumb" onClick={() => onOpen(o.auctionId)}>{o.imageUrl ? <img src={mediaUrl(o.imageUrl)} alt="" /> : o.emoji}</button>
+              <div className="body">
+                <button className="t" style={{ textAlign: 'left' }} onClick={() => onOpen(o.auctionId)}>{o.title}</button>
+                <div className="mini">@{o.sellerName} · your price</div>
+                <div className="acts">
+                  <span className="price num">{money(o.price * (o.qty || 1))}</span>
+                  <button className="btn btn-accent btn-sm" onClick={onOrders}>Pay now</button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </>
+      )}
       {!items && <div className="sk" style={{ height: 96, marginTop: 14 }} />}
       {failed.length > 0 && <div className="warn"><b>Not bought:</b> {failed.map((f) => `${f.title} (${f.reason})`).join('; ')}</div>}
-      {items && items.length === 0 && <Empty icon={ShoppingCart} title="Your cart is empty" text="Add lots that have a Buy Now price and check out in one go." action={<button className="btn btn-accent btn-sm" onClick={onBack}>Browse products</button>} />}
+      {items && items.length === 0 && won.length === 0 && <Empty icon={ShoppingCart} title="Your cart is empty" text="Add lots that have a Buy Now price and check out in one go." action={<button className="btn btn-accent btn-sm" onClick={onBack}>Browse products</button>} />}
       {(items || []).map((a) => (
         <div className="row-item" key={a.id}>
           <button className="thumb" onClick={() => onOpen(a.id)}>{a.imageUrl ? <img src={mediaUrl(a.imageUrl)} alt="" /> : a.emoji}</button>

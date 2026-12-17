@@ -88,7 +88,7 @@ check('another buyer buys lot 2 first', r.status === 200);
 r = await call('POST', '/api/cart/checkout', buyer);
 check('checkout buys lot 1 and reports lot 2 failed', r.status === 200 && r.data.bought.join() === '1' && r.data.failed.length === 1 && r.data.failed[0].auctionId === 2, JSON.stringify(r.data));
 r = await call('GET', '/api/saves', buyer);
-check('cart is empty afterwards', r.data.cart.length === 0);
+check('saved cart is emptied; the bought lot waits for payment in the cart', r.data.cart.join() === '1', JSON.stringify(r.data.cart));
 r = await call('POST', '/api/cart/checkout', buyer);
 check('empty checkout is harmless', r.status === 200 && r.data.bought.length === 0);
 

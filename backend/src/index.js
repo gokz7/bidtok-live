@@ -22,7 +22,7 @@ import {
 } from './shop.js';
 import {
   HttpError, paddle, getAuction, listAuctions, recentBids, recentChat, addChat,
-  createAuction, placeBid, buyNow, setStock, MAX_STOCK, closeExpired, nextEndsAt, ordersFor, toId,
+  createAuction, placeBid, buyNow, setStock, endAuctionNow, MAX_STOCK, closeExpired, nextEndsAt, ordersFor, toId,
 } from './auctions.js';
 import { feed, userPosts, getPost, createPost, deletePost, toggleLike, listComments, addComment, toggleFollow, profileStats } from './posts.js';
 import { rateLimit } from './limits.js';
@@ -473,6 +473,13 @@ app.post('/api/listings', auth, rateLimit('lst', 60, 600_000, (r) => r.user.id),
 app.put('/api/listings/:id', auth, rateLimit('lst', 120, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return saveListing(req.user.id, sid(req), req.body || {}, media); }));
 app.post('/api/listings/:id/publish', auth, rateLimit('pub', 30, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); const r = await publishListing(req.user.id, sid(req)); lobbyUpdate(); return r; }));
 app.delete('/api/listings/:id', auth, h(async (req) => { sellerOnly(req); const r = await deleteListing(req.user.id, sid(req)); if (r.auctionId) { lotClosed(await getAuction(r.auctionId)); lobbyUpdate(); } return { ok: true }; }));
+app.post('/api/auctions/:id/end', auth, rateLimit('endlot', 20, 60_000, (r) => r.user.id), h(async (req) => {
+  const id = toId(req.params.id);
+  const r = await endAuctionNow(req.user.id, id);
+  lotClosed(await getAuction(id));
+  lobbyUpdate();
+  return r;
+}));
 app.delete('/api/auctions/:id', auth, h(async (req) => { sellerOnly(req); const id = toId(req.params.id); await removeOwnAuction(req.user.id, id); lotClosed(await getAuction(id)); lobbyUpdate(); return { ok: true }; }));
 app.get('/api/shows', auth, h(async (req) => { sellerOnly(req); return listShows(req.user.id, String(req.query.tab || 'upcoming'), req.query.q); }));
 app.get('/api/shows/:id', auth, h(async (req) => { sellerOnly(req); return getShow(req.user.id, sid(req)); }));

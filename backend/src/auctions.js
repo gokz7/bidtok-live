@@ -196,6 +196,20 @@ export async function buyNow(auctionId, userId, qty = 1) {
   });
 }
 
+// The seller ends a single-lot auction early (End stream). The highest bidder wins at the current bid.
+export async function endAuctionNow(userId, auctionId) {
+  return tx(async (t) => {
+    const a = await t.get('SELECT * FROM auctions WHERE id = ? FOR UPDATE', auctionId);
+    if (!a || a.seller_id !== userId) throw new HttpError(404, 'Listing not found');
+    if (a.kind !== 'auction') throw new HttpError(409, 'Only auctions can be ended early');
+    if (a.show_id) throw new HttpError(409, 'This lot is in a live show. Use End lot in the show console.');
+    if (a.status !== 'active') throw new HttpError(409, 'This auction has already ended');
+    await t.run("UPDATE auctions SET status = 'ended', ends_at = ? WHERE id = ?", Date.now(), auctionId);
+    if (a.highest_bidder_id) await createOrder(t, a, a.highest_bidder_id, a.current_bid);
+    return { ok: true, sold: !!a.highest_bidder_id, price: a.current_bid };
+  });
+}
+
 // Ends expired auctions and creates the winner's order. Safe against double processing:
 // rows are locked and re-filtered inside the transaction, and orders.auction_id is UNIQUE.
 export async function closeExpired() {
@@ -222,7 +236,7 @@ export const ordersFor = (userId) =>
     `SELECT id, auction_id AS "auctionId", title, emoji, image_url AS "imageUrl", seller_name AS "sellerName",
             price, qty, status, created_at AS "at", paid_at AS "paidAt", shipped_at AS "shippedAt", delivered_at AS "deliveredAt",
             (SELECT seller_id FROM auctions a WHERE a.id = orders.auction_id) AS "sellerId",
-            (SELECT r.rating FROM reviews r WHERE r.order_id = orders.id) AS rating, ship_to
+            (SELECT r.rating FROM reviews r WHERE r.order_id = orders.id) AS rating, ship_to, kind
      FROM orders WHERE user_id = ? ORDER BY id DESC`,
     userId
   );

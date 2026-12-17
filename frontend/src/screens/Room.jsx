@@ -11,7 +11,7 @@ const seenIntro = new Set(); // entry animation plays once per auction per sessi
 
 // Stage: real live video when the host is streaming, else the product video/photo/emoji.
 // Comments float over the bottom-left like TikTok Live.
-function VideoStage({ auction, live, stream, isHost, canStream, chat, isStreaming, rail }) {
+function VideoStage({ auction, live, stream, isHost, canStream, chat, isStreaming, rail, onEndStream }) {
   const video = mediaUrl(auction.videoUrl);
   const img = mediaUrl(auction.imageUrl);
   const end = useRef(null);
@@ -30,7 +30,7 @@ function VideoStage({ auction, live, stream, isHost, canStream, chat, isStreamin
           {stream.hostLive ? (
             <>
               <button className="pillbtn" onClick={stream.flip} aria-label="Flip camera"><SwitchCamera size={16} /></button>
-              <button className="pillbtn red" onClick={stream.stop}><VideoOff size={16} /> End stream</button>
+              <button className="pillbtn red" onClick={auction.showId ? stream.stop : onEndStream}><VideoOff size={16} /> End stream</button>
             </>
           ) : (
             <button className="pillbtn red" disabled={stream.busy} onClick={stream.start}><Video size={16} /> {stream.busy ? 'Starting...' : 'Go live (camera)'}</button>
@@ -54,7 +54,7 @@ function Thumb({ a }) {
   return <span className="thumb">{a.imageUrl ? <img src={mediaUrl(a.imageUrl)} alt="" /> : <span>{a.emoji}</span>}</span>;
 }
 
-export default function Room({ id, user, onBack, onPay, onSeller, onChat, onSwitch, toast, autoStart }) {
+export default function Room({ id, user, onBack, onPay, onCart, onSeller, onChat, onSwitch, toast, autoStart }) {
   const [a, setA] = useState(null);
   const [bids, setBids] = useState([]);
   const [chat, setChat] = useState([]);
@@ -77,7 +77,9 @@ export default function Room({ id, user, onBack, onPay, onSeller, onChat, onSwit
   const [custom, setCustom] = useState(null);
   const [console_, setConsole] = useState(false);
   const showRef = useRef(null);
-  const { wish, cart, toggle } = useShop();
+  const { wish, cart, toggle, refresh } = useShop();
+  const [result, setResult] = useState(false);
+  const [askEnd, setAskEnd] = useState(false);
   const now = useNow(250);
 
   const load = useCallback(async () => {
@@ -117,6 +119,7 @@ export default function Room({ id, user, onBack, onPay, onSeller, onChat, onSwit
       if (auction.id !== id) return;
       setOffset(serverNow - Date.now());
       setA(auction);
+      if (auction.kind !== 'fixed') { setResult(true); refresh(); } // show who won, and pull the new order into the cart
     };
     const onChat = ({ auctionId, msg }) => { if (auctionId === id) setChat((c) => [...c, msg].slice(-80)); };
     const onStream = ({ auctionId, showId, on }) => { if (auctionId === id || (showId && showId === showRef.current)) setA((x) => (x ? { ...x, streaming: on } : x)); };
@@ -256,7 +259,7 @@ export default function Room({ id, user, onBack, onPay, onSeller, onChat, onSwit
         <button className="xbtn" onClick={onBack} aria-label="Close"><ChevronDown size={22} /></button>
       </div>
 
-      <VideoStage auction={a} live={live} stream={stream} isHost={isHost} canStream={canStream} chat={chat} isStreaming={stream.hostLive || (!isHost && !!a.streaming && canStream)}
+      <VideoStage onEndStream={() => setAskEnd(true)} auction={a} live={live} stream={stream} isHost={isHost} canStream={canStream} chat={chat} isStreaming={stream.hostLive || (!isHost && !!a.streaming && canStream)}
         rail={(
           <div className="rail">
             {!isHost && <button className={'rail-btn' + (wish.has(a.id) ? ' on' : '')} onClick={() => toggle('wish', a.id)} aria-label="Favourite" aria-pressed={wish.has(a.id)}><span className="ri"><Heart size={22} fill={wish.has(a.id) ? 'currentColor' : 'none'} /></span>Save</button>}
@@ -343,6 +346,7 @@ export default function Room({ id, user, onBack, onPay, onSeller, onChat, onSwit
         ) : isHost ? (
           <div>
             <div className="muted" style={{ textAlign: 'center' }}>You're hosting this lot. Bids will appear live.</div>
+            {!a.showId && a.kind !== 'fixed' && <button className="btn btn-ghost btn-block" style={{ marginTop: 10 }} onClick={() => setAskEnd(true)}>End auction now</button>}
             {!a.showId && <button className={'del-btn' + (askDel ? ' arm' : '')} style={{ width: '100%', marginTop: 10, height: 42 }}
               onClick={async () => { if (!askDel) { setAskDel(true); return; } try { await api.del(`/api/auctions/${a.id}`); toast('Listing deleted'); onBack(); } catch (e) { toast(e.message); setAskDel(false); } }}>
               {askDel ? 'Tap again to delete this listing' : 'Delete this listing'}</button>}
@@ -368,6 +372,21 @@ export default function Room({ id, user, onBack, onPay, onSeller, onChat, onSwit
         </Sheet>
       )}
       {sheet && <ProductSheet a={a} user={user} live={live} canBuyNow={!!canBuyNow && !busy} onBuyNow={() => setConfirmBuy(true)} onClose={() => setSheet(false)} toast={toast} onSeller={onSeller} onChat={onChat} />}
+      {askEnd && <Confirm title="End stream and auction?" text={a.topBidder ? `The auction ends now. @${a.topBidder} wins at ${money(a.currentBid)}. Nobody can bid after this.` : 'There are no bids yet. The auction will end with no sale.'} ok="End now"
+        onYes={async () => { setAskEnd(false); try { await api.post(`/api/auctions/${a.id}/end`); } catch (e) { toast(e.message); } }} onNo={() => setAskEnd(false)} />}
+      {result && ended && (
+        <div className="scrim" style={{ alignItems: 'center', padding: 24 }} onClick={() => setResult(false)}>
+          <div className="sheet confirm won-card" style={{ borderRadius: 18, maxWidth: 340, textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ fontSize: 44 }}>{a.topBidder ? (iWin ? '🎉' : '🔨') : '⏹️'}</div>
+            <h3>{!a.topBidder ? 'Auction ended' : iWin ? 'You won the auction!' : isHost ? 'Sold!' : 'Auction ended'}</h3>
+            <p>{!a.topBidder ? 'No bids were placed.' : iWin ? `You won ${a.title} for ${money(a.currentBid)}. It has been added to your cart.` : isHost ? `@${a.topBidder} won ${a.title} for ${money(a.currentBid)}.` : `@${a.topBidder} won at ${money(a.currentBid)}.`}</p>
+            <div className="row2">
+              <button className="btn btn-ghost" onClick={() => setResult(false)}>Close</button>
+              {iWin && <button className="btn btn-accent" onClick={onCart}>Go to cart</button>}
+            </div>
+          </div>
+        </div>
+      )}
       {confirmBuy && <Confirm title="Buy now?" text={`You will buy ${q > 1 ? q + ' items' : 'this'} for ${money(a.buyNowPrice * q)}. You choose the delivery address and pay on the next screen.`} ok="Buy now" onYes={buyNow} onNo={() => setConfirmBuy(false)} />}
     </div>
   );

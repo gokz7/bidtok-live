@@ -20,6 +20,7 @@
     "test:show": "node test/show.mjs",
     "test:admin": "node test/admin.mjs",
     "test:delete": "node test/delete.mjs",
+    "test:endlot": "node test/endlot.mjs",
     "test:checkout": "node test/checkout.mjs"
   },
   "dependencies": {
