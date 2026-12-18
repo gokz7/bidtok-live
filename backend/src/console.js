@@ -5,19 +5,22 @@ import { HttpError } from './auctions.js';
 import { notify, rupees } from './notify.js';
 import { CATEGORIES, DEFAULT_CATEGORIES } from './categories.js';
 
-const n = (v) => Number(v || 0);
-const like = (q) => `%${String(q || '').trim().toLowerCase().replace(/[%_\\]/g, '')}%`;
-const clean = (s, max) => String(s ?? '').trim().slice(0, max);
-const pg = (q) => { const per = Math.min(100, Math.max(5, n(q.per) || 20)); const page = Math.max(1, n(q.page) || 1); return { per, page, off: (page - 1) * per }; };
-const paged = (rows, total, p) => ({ rows, total, page: p.page, per: p.per, pages: Math.max(1, Math.ceil(total / p.per)) });
+export const n = (v) => Number(v || 0);
+export const like = (q) => `%${String(q || '').trim().toLowerCase().replace(/[%_\\]/g, '')}%`;
+export const clean = (s, max) => String(s ?? '').trim().slice(0, max);
+export const pg = (q) => { const per = Math.min(100, Math.max(5, n(q.per) || 20)); const page = Math.max(1, n(q.page) || 1); return { per, page, off: (page - 1) * per }; };
+export const paged = (rows, total, p) => ({ rows, total, page: p.page, per: p.per, pages: Math.max(1, Math.ceil(total / p.per)) });
 const day = (s, end) => { const t = Date.parse(String(s || '')); return Number.isFinite(t) ? t + (end ? 86_400_000 - 1 : 0) : null; };
 
-async function log(adminId, action, target) {
+export async function log(adminId, action, target) {
   await db.run('INSERT INTO admin_log (admin_id, action, target, at) VALUES (?,?,?,?)', adminId, action, target, Date.now());
 }
 
 // ---------- settings ----------
-const DEFAULTS = { fee_pct: '5', chat_hide: '1', chat_threshold: '50', chat_domains: '' };
+const DEFAULTS = { fee_pct: '5', chat_hide: '1', chat_threshold: '50', chat_domains: '', seller_approval: '0' };
+let approval = false; // cached so sign-up and the sell guards don't hit the database on every call
+export const sellerApprovalOn = () => approval;
+export async function initSettings() { approval = (await getSettings()).seller_approval === '1'; }
 export async function getSettings() {
   const out = { ...DEFAULTS };
   for (const r of await db.all('SELECT key, value FROM settings')) out[r.key] = r.value;
@@ -30,10 +33,12 @@ export async function saveSettings(adminId, body) {
   if (body.chat_hide !== undefined) next.chat_hide = body.chat_hide ? '1' : '0';
   if (body.chat_threshold !== undefined) { const v = Math.round(Number(body.chat_threshold)); if (!(v >= 10 && v <= 100)) throw new HttpError(400, 'Flag score must be between 10 and 100'); next.chat_threshold = String(v); }
   if (body.chat_domains !== undefined) next.chat_domains = clean(body.chat_domains, 300).toLowerCase();
+  if (body.seller_approval !== undefined) next.seller_approval = body.seller_approval ? '1' : '0';
   for (const [k, v] of Object.entries(next)) {
     await db.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', k, v);
   }
   await log(adminId, 'Changed settings', Object.keys(next).join(', ') || '-');
+  await initSettings();
   return getSettings();
 }
 
@@ -371,11 +376,13 @@ async function targetLabel(kind, id) {
       : await db.get('SELECT username AS label FROM users WHERE id = ?', id);
   return r ? { label: kind === 'user' ? '@' + r.label : r.label, gone: !!n(r.removed) } : { label: '(deleted)', gone: true };
 }
+export const REPORT_OWNER = "(CASE r.kind WHEN 'user' THEN r.target_id WHEN 'listing' THEN (SELECT x.seller_id FROM auctions x WHERE x.id = r.target_id) ELSE (SELECT x.user_id FROM shows x WHERE x.id = r.target_id) END)";
 export async function adminReports(q) {
   const p = pg(q);
   const w = ['(lower(r.reason) LIKE ? OR lower(u.username) LIKE ?)'], a = [like(q.q), like(q.q)];
   if (['open', 'actioned', 'dismissed'].includes(q.status)) { w.push('r.status = ?'); a.push(q.status); }
   if (['listing', 'show', 'user'].includes(q.kind)) { w.push('r.kind = ?'); a.push(q.kind); }
+  if (n(q.uid)) { w.push(`${REPORT_OWNER} = ?`); a.push(n(q.uid)); } // only reports about this account (the account itself, its listings, its shows)
   const F = 'FROM reports r JOIN users u ON u.id = r.reporter_id';
   const total = n((await db.get(`SELECT COUNT(*) AS c ${F} WHERE ${w.join(' AND ')}`, ...a))?.c);
   const rows = await db.all(`SELECT r.id, r.kind, r.target_id AS "targetId", r.reason, r.details, r.status, r.note, r.created_at AS "at", u.username AS reporter ${F} WHERE ${w.join(' AND ')} ORDER BY (r.status = 'open') DESC, r.id DESC LIMIT ? OFFSET ?`, ...a, p.per, p.off);
@@ -462,6 +469,6 @@ export async function dashboardExtras() {
     recentUsers: recentUsers.map((u) => ({ ...u, at: n(u.at), suspended: !!n(u.suspended) })),
     recentShows: recentShows.map((s) => ({ ...s, startsAt: s.startsAt ? n(s.startsAt) : null })),
     recentOrders: recentOrders.map((r) => orderRow(r, pct)),
-    open: { disputes: await c("SELECT COUNT(*) AS c FROM disputes WHERE status = 'open'"), reports: await c("SELECT COUNT(*) AS c FROM reports WHERE status = 'open'"), flags: await c("SELECT COUNT(*) AS c FROM chat_flags WHERE status = 'new'"), needsShipping: await c("SELECT COUNT(*) AS c FROM orders o WHERE o.status IN ('paid','paid_simulated') AND o.refunded_at IS NULL") },
+    open: { disputes: await c("SELECT COUNT(*) AS c FROM disputes WHERE status = 'open'"), reports: await c("SELECT COUNT(*) AS c FROM reports WHERE status = 'open'"), flags: await c("SELECT COUNT(*) AS c FROM chat_flags WHERE status = 'new'"), approvals: await c("SELECT COUNT(*) AS c FROM users WHERE seller_status = 'pending'"), messages: await c("SELECT COUNT(*) AS c FROM contact_messages WHERE status = 'new'"), needsShipping: await c("SELECT COUNT(*) AS c FROM orders o WHERE o.status IN ('paid','paid_simulated') AND o.refunded_at IS NULL") },
   };
 }

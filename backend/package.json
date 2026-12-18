@@ -23,7 +23,8 @@
     "test:delete": "node test/delete.mjs",
     "test:endlot": "node test/endlot.mjs",
     "test:dm": "node test/dm.mjs",
-    "test:checkout": "node test/checkout.mjs"
+    "test:checkout": "node test/checkout.mjs",
+    "test:content": "node test/content.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

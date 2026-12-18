@@ -34,7 +34,8 @@ if (!process.env.JWT_SECRET) console.warn('[warn] JWT_SECRET not set, using an i
 import { CATEGORIES, CONDITIONS, SUGGESTED_TAGS } from './categories.js';
 import { listProfiles, addProfile, saveListing, getListing, listListings, publishListing, deleteListing, listingProblems, saveShow, getShow, scheduleShow, cancelShow, listShows, showProblems, showConsole, startShow, startLot, endLotNow, endShow, showLiveInfo, removeOwnAuction } from './sell.js';
 import { isAdminEmail, adminOnly, stats as adminStats, users as adminUsers, adminShows, adminListings, adminOrders, removeAuction, takedownShow, setSuspended, clearAll } from './admin.js';
-import * as cx from './console.js';
+import * as cx from './console.js'
+import * as ct from './content.js';
 const CLOUD = process.env.CLOUDINARY_CLOUD_NAME || '';
 const CLOUD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || '';
 // Live video (LiveKit). Without these three variables the app still works, with the old simulated stage.
@@ -51,6 +52,8 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 await seed(); // only seeds when the database is empty
 await cx.initCategories();
+await cx.initSettings();
+await ct.initContent();
 
 const app = express();
 app.set('trust proxy', 1); // behind Render's proxy: use the real client IP for rate limits
@@ -112,7 +115,7 @@ function view(a) {
     bidCount: a.bid_count, sellerRating: a.seller_rating ? Math.round(Number(a.seller_rating) * 10) / 10 : null, sellerReviews: Number(a.seller_reviews || 0), viewers: viewers(a.id), streaming: streaming.has(skey(a)), showId: a.show_id || null, suddenDeath: !!a.sudden_death, imageUrl: a.image_url || null, videoUrl: a.video_url || null,
   };
 }
-const publicUser = (u) => ({ id: u.id, username: u.username, email: u.email, role: u.role, paddle: paddle(u.id), onboarded: !!u.seller_profile, admin: isAdminEmail(u.email) });
+const publicUser = (u) => ({ id: u.id, username: u.username, email: u.email, role: u.role, paddle: paddle(u.id), onboarded: !!u.seller_profile, admin: isAdminEmail(u.email), sellerApproval: cx.sellerApprovalOn(), sellerStatus: cx.sellerApprovalOn() ? (u.seller_status || 'approved') : 'approved' });
 const sign = (u) => jwt.sign({ uid: u.id }, JWT_SECRET, { expiresIn: '30d' });
 
 async function userFromToken(token) {
@@ -223,8 +226,8 @@ app.post('/api/auth/register', rateLimit('register', 10, 3_600_000), h(async (re
   if (typeof password !== 'string' || password.length < 8 || password.length > 72) throw new HttpError(400, 'Password must be 8 to 72 characters');
   try {
     const id = await db.insert(
-      'INSERT INTO users (username, email, password_hash, role, created_at) VALUES (?,?,?,?,?)',
-      username, email, await bcrypt.hash(password, 10), 'seller', Date.now()
+      'INSERT INTO users (username, email, password_hash, role, created_at, seller_status) VALUES (?,?,?,?,?,?)',
+      username, email, await bcrypt.hash(password, 10), 'seller', Date.now(), cx.sellerApprovalOn() ? 'none' : 'approved'
     );
     const u = await db.get('SELECT * FROM users WHERE id = ?', id);
     return { token: sign(u), user: publicUser(u) };
@@ -336,6 +339,7 @@ app.post('/api/auctions/:id/stream-token', auth, rateLimit('stream', 30, 60_000,
 
 app.post('/api/auctions', auth, rateLimit('lot', 20, 600_000, (r) => r.user.id), h(async (req) => {
   if (req.user.role !== 'seller') throw new HttpError(403, 'Only seller accounts can go live');
+  ct.sellGuard(req.user);
   const b = req.body || {};
   const int = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
   if (b.kind === 'fixed') {
@@ -477,7 +481,7 @@ app.get('/api/admin/c/users', ...adm(async (req) => cx.adminUserList(pageQ(req),
 app.get('/api/admin/c/users/:id', ...adm(async (req) => cx.adminUserDetail(toId(req.params.id), isAdminEmail)));
 app.get('/api/admin/c/inventory', ...adm(async (req) => cx.adminInventory(pageQ(req))));
 app.get('/api/admin/c/orders', ...adm(async (req) => cx.adminOrderList(pageQ(req))));
-app.get('/api/admin/c/orders/:id', ...adm(async (req) => cx.adminOrderDetail(toId(req.params.id))));
+app.get('/api/admin/c/orders/:id', ...adm(async (req) => ({ ...(await cx.adminOrderDetail(toId(req.params.id))), shipFrom: await ct.businessInfo() })));
 app.post('/api/admin/c/orders/:id/ship', ...adm(async (req) => cx.adminSetShipping(req.user.id, toId(req.params.id), 'ship')));
 app.post('/api/admin/c/orders/:id/deliver', ...adm(async (req) => cx.adminSetShipping(req.user.id, toId(req.params.id), 'deliver')));
 app.post('/api/admin/c/orders/:id/refund', ...adm(async (req) => cx.adminRefund(req.user.id, toId(req.params.id))));
@@ -507,12 +511,35 @@ app.get('/api/admin/c/settings', ...adm(async () => cx.getSettings()));
 app.put('/api/admin/c/settings', ...adm(async (req) => cx.saveSettings(req.user.id, req.body || {})));
 
 // ---------- reports, disputes and categories used by everyone ----------
+// ---- site content, help, contact, shipping profiles, approvals, flagged (v27) ----
+app.get('/api/admin/c/pages/:key', ...adm(async (req) => ({ ...(await ct.getPage(req.params.key)), states: ct.INDIAN_STATES })));
+app.put('/api/admin/c/pages/:key', ...adm(async (req) => ct.savePage(req.user.id, req.params.key, req.body || {}, cleanUrl)));
+app.delete('/api/admin/c/pages/:key', ...adm(async (req) => ct.resetPage(req.user.id, req.params.key)));
+app.get('/api/admin/c/help', ...adm(async () => ({ articles: await ct.helpArticles(true) })));
+app.post('/api/admin/c/help', ...adm(async (req) => ct.saveArticle(req.user.id, null, req.body || {})));
+app.put('/api/admin/c/help/:id', ...adm(async (req) => ct.saveArticle(req.user.id, toId(req.params.id), req.body || {})));
+app.delete('/api/admin/c/help/:id', ...adm(async (req) => ct.deleteArticle(req.user.id, toId(req.params.id))));
+app.get('/api/admin/c/contact-messages', ...adm(async (req) => ct.adminMessages(pageQ(req))));
+app.post('/api/admin/c/contact-messages/:id', ...adm(async (req) => ct.setMessage(req.user.id, toId(req.params.id), req.body?.status)));
+app.get('/api/admin/c/shipping-profiles', ...adm(async (req) => ct.adminShippingProfiles(pageQ(req))));
+app.put('/api/admin/c/shipping-profiles/:id', ...adm(async (req) => ct.editShippingProfile(req.user.id, toId(req.params.id), req.body || {})));
+app.delete('/api/admin/c/shipping-profiles/:id', ...adm(async (req) => ct.deleteShippingProfile(req.user.id, toId(req.params.id))));
+app.get('/api/admin/c/approvals', ...adm(async (req) => ct.adminApprovals(pageQ(req))));
+app.post('/api/admin/c/approvals/:id', ...adm(async (req) => ct.decideSeller(req.user.id, toId(req.params.id), req.body?.action, req.body?.note)));
+app.get('/api/admin/c/flagged-accounts', ...adm(async (req) => ct.flaggedAccounts(pageQ(req))));
+app.get('/api/admin/c/flagged-auctions', ...adm(async (req) => ct.flaggedAuctions(pageQ(req))));
+// public / signed-in
+app.get('/api/landing', rateLimit('landing', 60, 60_000, (r) => r.ip), h(async () => ct.landingData()));
+app.get('/api/pages/:key', rateLimit('pages', 120, 60_000, (r) => r.ip), h(async (req) => ct.publicPage(req.params.key)));
+app.get('/api/help', rateLimit('help', 120, 60_000, (r) => r.ip), h(async () => ({ articles: await ct.helpArticles(false) })));
+app.post('/api/contact', rateLimit('contact', 5, 600_000, (r) => r.ip), h(async (req) => ct.sendContact(null, req.body || {})));
+app.post('/api/me/apply-seller', auth, rateLimit('apply', 5, 600_000, (r) => r.user.id), h(async (req) => { await ct.applySeller(req.user.id, req.body?.note); return publicUser(await db.get('SELECT * FROM users WHERE id = ?', req.user.id)); }));
 app.get('/api/categories', h(async () => ({ categories: [...CATEGORIES] })));
 app.get('/api/report-reasons', h(async () => ({ reasons: cx.REPORT_REASONS, disputes: cx.disputeReasons })));
 app.post('/api/reports', auth, rateLimit('report', 20, 600_000, uid), h((req) => cx.fileReport(req.user.id, String(req.body?.kind || ''), toId(req.body?.id), String(req.body?.reason || ''), req.body?.details)));
 app.post('/api/orders/:id/dispute', auth, rateLimit('dispute', 10, 600_000, uid), h((req) => cx.openDispute(req.user.id, toId(req.params.id), String(req.body?.reason || ''), req.body?.details)));
 
-const sellerOnly = (req) => { if (req.user.role !== 'seller') throw new HttpError(403, 'Seller accounts only'); };
+const sellerOnly = (req) => { if (req.user.role !== 'seller') throw new HttpError(403, 'Seller accounts only'); ct.sellGuard(req.user); };
 
 // ---- seller: shipping profiles, listings, shows ----
 const media = (u) => cleanUrl(u);

@@ -28,6 +28,9 @@ import Chat from './screens/Chat.jsx';
 import SellerPage from './screens/SellerPage.jsx';
 import Dashboard from './screens/Dashboard.jsx';
 import Admin from './screens/Admin.jsx';
+import InfoPage from './screens/InfoPage.jsx';
+import { ApplySheet } from './Moderation.jsx';
+import Landing from './Landing.jsx';
 const ConsoleApp = lazy(() => import('./console/Console.jsx')); // desktop admin: loaded only on /admin
 
 // ?lot=ID in the URL (a shared product link) opens that product after login
@@ -48,6 +51,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
   const [roomId, setRoomId] = useState(() => takeLotParam());
   const [autoStream, setAutoStream] = useState(false);
   const [sellOpen, setSellOpen] = useState(false);
+  const [applyOpen, setApplyOpen] = useState(false);
   const [onboard, setOnboard] = useState(null); // null | the sell action to continue with after onboarding
   const [cat0, setCat0] = useState('All');
   const [q0, setQ0] = useState('');
@@ -81,6 +85,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
   const openSeller = (id) => nav('seller', { id });
   const pickSell = (k) => {
     setSellOpen(false);
+    if (user.sellerStatus && user.sellerStatus !== 'approved') { setApplyOpen(true); return; }
     if (user.role !== 'seller') { setOnboard(k); return; }
     openSell(k);
   };
@@ -115,6 +120,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       {page?.name === 'seller' && <SellerPage key={page.id} me={user.id} sellerId={page.id} onBack={back} onOpen={openRoom} onChat={openChat} toast={toast} />}
       {page?.name === 'admin' && user.admin && <Admin onBack={back} toast={toast} />}
       {page?.name === 'address' && <Address onBack={back} toast={toast} />}
+      {page?.name === 'info' && <InfoPage pk={page.key} user={user} onBack={back} toast={toast} />}
       {page?.name === 'settings' && <Settings onBack={back} onNav={nav} onLogout={onLogout} toast={toast} />}
       {page?.name === 'sell' && (
         <div className="app flush">
@@ -147,6 +153,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
         </>
       )}
 
+      {applyOpen && <ApplySheet user={user} onClose={() => setApplyOpen(false)} onDone={(u) => { setUser(u); toast('Application sent'); }} />}
       {sellOpen && <SellSheet onClose={() => setSellOpen(false)} onPick={pickSell} />}
       {onboard && <Onboarding toast={toast} onClose={() => setOnboard(null)} onDone={(u) => { setUser(u); const k = onboard; setOnboard(null); toast('You can sell now'); openSell(k); }} />}
       {roomId && <Room key={roomId} id={roomId} user={user} toast={toast} autoStart={autoStream} onBack={closeRoom} onSwitch={(nid) => setRoomId(nid)} onPay={() => fromRoom('orders')} onCart={() => fromRoom('cart')} onSeller={(id) => fromRoom('seller', { id })} onChat={(id, n) => fromRoom('chat', { id, peerName: n })} />}
@@ -154,6 +161,11 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       {msg && <div className="toast" role="status" style={page ? { bottom: 'calc(var(--safe-bottom) + 90px)' } : undefined}>{msg}</div>}
     </>
   );
+}
+
+// the landing page is for the website only: not inside the Android app, and not on deep links like ?lot=12
+function isWebHome() {
+  try { return !window.Capacitor?.isNativePlatform?.() && location.pathname === '/' && !location.search; } catch { return false; }
 }
 
 export default function App() {
@@ -165,6 +177,7 @@ function PhoneApp() {
   const [user, setUser] = useState(null);
   const [booting, setBooting] = useState(true);
   const [splash, setSplash] = useState(true);
+  const [auth, setAuth] = useState(null); // null = show the landing page (website only); 'login' | 'signup' = show sign in
   const [msg, setMsg] = useState('');
   const timer = useRef(null);
 
@@ -183,11 +196,14 @@ function PhoneApp() {
   }, []);
 
   function login(token, u) { setToken(token); connectSocket(); setUser(u); }
-  function logout() { stopHostStream(); setToken(null); disconnectSocket(); setUser(null); }
+  function logout() { stopHostStream(); setToken(null); disconnectSocket(); setUser(null); setAuth(null); }
 
   const splashEl = splash ? <Splash onDone={() => setSplash(false)} /> : null;
   if (booting) return <>{splashEl}<div className="app"><div className="empty" style={{ paddingTop: '30vh' }}>Loading...</div></div></>;
-  if (!user) return <>{splashEl}<Auth onLogin={login} /></>;
+  if (!user) {
+    if (auth === null && isWebHome()) return <>{splashEl}<Landing onAuth={(m) => setAuth(m)} /></>;
+    return <>{splashEl}{auth && isWebHome() && <button className="ln-back" onClick={() => setAuth(null)}>&larr; Back to home</button>}<Auth key={auth || 'welcome'} start={auth || undefined} onLogin={login} /></>;
+  }
   return (
     <ShopProvider key={user.id} toast={toast}>
       {splashEl}

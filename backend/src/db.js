@@ -329,6 +329,12 @@ CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, id DESC);
 CREATE TABLE IF NOT EXISTS chat_flags (id SERIAL PRIMARY KEY, auction_id INTEGER, user_id INTEGER NOT NULL, text TEXT NOT NULL, reasons TEXT NOT NULL, score INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'new', hidden INTEGER NOT NULL DEFAULT 0, created_at BIGINT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_flags_status ON chat_flags(status, id DESC);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS refunded_at BIGINT;
+CREATE TABLE IF NOT EXISTS pages (key TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS help_articles (id SERIAL PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, topic TEXT NOT NULL DEFAULT 'General', published INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS contact_messages (id SERIAL PRIMARY KEY, user_id INTEGER, name TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', created_at BIGINT NOT NULL);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS seller_status TEXT NOT NULL DEFAULT 'approved';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS seller_note TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS seller_applied_at BIGINT;
 `;
 
 // Create tables on startup (safe to run every time).

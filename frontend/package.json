@@ -12,6 +12,7 @@
     "@fontsource-variable/tiktok-sans": "^5.3.1",
     "livekit-client": "^2.26.3",
     "lucide-react": "^1.89.0",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "socket.io-client": "^4.8.4"

@@ -1,0 +1,45 @@
+.ln, .ln-back { --a: #f0267a; --a2: #d81b6a; }
+.ln { position: fixed; inset: 0; overflow-y: auto; background: #fff; color: #1a1320; font-family: inherit; -webkit-overflow-scrolling: touch; }
+.ln * { box-sizing: border-box; } .ln h1, .ln h2, .ln p { margin: 0; }
+.ln-load { min-height: 100%; display: grid; place-content: center; justify-items: center; gap: 14px; color: #75777e; }
+.ln-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 12px max(18px, calc((100% - 1120px) / 2)); background: rgba(255,255,255,.92); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(26,19,32,.08); }
+.ln-top .brand { display: flex; align-items: center; gap: 10px; font-size: 20px; } .ln-top .sp { flex: 1; }
+.ln-link { background: none; border: 0; font-weight: 700; font-size: 15px; padding: 8px 10px; color: inherit; cursor: pointer; }
+.ln-btn { height: 48px; padding: 0 26px; border-radius: 999px; border: 2px solid transparent; font-weight: 800; font-size: 16px; cursor: pointer; background: #fff; color: #1a1320; }
+.ln-btn.sm { height: 38px; padding: 0 18px; font-size: 14px; }
+.ln-btn.pri { background: var(--a); color: #fff; } .ln-btn.pri:hover { background: var(--a2); }
+.ln-btn.ghost { background: transparent; border-color: rgba(26,19,32,.25); } .ln-dark .ln-btn.ghost { border-color: rgba(255,255,255,.4); color: #fff; }
+.ln section .in { display: grid; grid-template-columns: 1.05fr 1fr; gap: 40px; align-items: center; max-width: 1120px; margin: 0 auto; padding: 64px 18px; }
+.ln section .in.rev { grid-template-columns: 1fr 1.05fr; } .ln section .in.rev .ph { order: -1; }
+.ln-hero { background: linear-gradient(135deg, #ffe3ec 0%, #fff0f5 55%, #ffd2e0 100%); }
+.ln h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.05; letter-spacing: -.02em; font-weight: 900; }
+.ln h2 { font-size: clamp(28px, 4vw, 42px); line-height: 1.1; letter-spacing: -.02em; font-weight: 900; }
+.ln .tx > p { margin-top: 14px; font-size: 18px; line-height: 1.5; color: #4c4152; } .ln-dark .tx > p { color: #d9cbd6; }
+.ln .row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+.ln .pill { display: inline-flex; align-items: center; gap: 8px; background: #fff; color: var(--a); border-radius: 999px; padding: 6px 14px; font-weight: 800; font-size: 13px; margin-bottom: 16px; letter-spacing: .03em; }
+.ln .pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--a); animation: lnp 1.4s infinite; } @keyframes lnp { 50% { opacity: .3; } }
+.ln-dark { background: #2a0f1e; color: #fff; } .ln-soft { background: #fff7fa; }
+.ln .ph { display: flex; gap: 18px; justify-content: center; align-items: flex-start; }
+.ln .ph .ln-phone:nth-child(2) { margin-top: 46px; }
+.ln-phone { width: min(230px, 42vw); aspect-ratio: 9 / 18.5; border-radius: 34px; background: #111; padding: 9px; box-shadow: 0 24px 50px rgba(120,20,60,.28); flex: 0 0 auto; }
+.ln-screen { width: 100%; height: 100%; border-radius: 26px; overflow: hidden; background: #fff; } .ln-screen > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ln-feed { height: 100%; padding: 12px 10px; display: grid; align-content: start; gap: 9px; background: linear-gradient(#fff, #ffeef3); }
+.ln-live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; color: #fff; background: var(--a); border-radius: 6px; padding: 3px 8px; justify-self: start; } .ln-live i { width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+.ln-card { display: flex; gap: 9px; align-items: center; background: #fff; border-radius: 14px; padding: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.ln-card .th { width: 46px; height: 46px; border-radius: 10px; background: #ffe3ec; display: grid; place-items: center; font-size: 24px; overflow: hidden; flex: 0 0 auto; } .ln-card .th img { width: 100%; height: 100%; object-fit: cover; }
+.ln-card .tx { display: grid; min-width: 0; } .ln-card .tx b { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1a1320; } .ln-card .tx i { font-style: normal; font-size: 12px; color: var(--a); font-weight: 800; }
+.ln-dl { display: inline-flex; align-items: center; gap: 14px; margin-top: 26px; padding: 12px 16px 12px 12px; border-radius: 16px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2); }
+.ln-dl.light { background: #fff; border-color: rgba(26,19,32,.1); color: #1a1320; }
+.ln-qr { width: 92px; height: 92px; background: #fff; border-radius: 8px; flex: 0 0 auto; object-fit: contain; } .ln-qr svg { width: 100%; height: 100%; display: block; }
+.ln-dl div { display: grid; gap: 2px; } .ln-dl b { font-size: 16px; } .ln-dl span { font-size: 13px; opacity: .7; } .ln-dl a { color: var(--a); font-weight: 700; font-size: 14px; margin-top: 4px; }
+.ln-end { background: linear-gradient(135deg, #ffd2e0, #ffe9f0); }
+.ln-foot { background: #1a1320; color: #bfb3bd; text-align: center; padding: 30px 18px 40px; display: grid; gap: 14px; font-size: 14px; }
+.ln-foot .links { display: flex; justify-content: center; gap: 8px 22px; flex-wrap: wrap; } .ln-foot button { background: none; border: 0; color: #fff; font-size: 14px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.ln-scrim { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.5); display: grid; place-items: center; padding: 14px; }
+.ln-box { background: #fff; color: #1a1320; border-radius: 18px; width: min(640px, 100%); max-height: 88vh; overflow-y: auto; position: relative; padding-top: 8px; }
+.ln-close { position: sticky; top: 6px; float: right; margin: 6px 10px 0 0; width: 34px; height: 34px; border-radius: 50%; border: 0; background: #f1eef0; font-size: 22px; line-height: 1; cursor: pointer; z-index: 2; }
+.ln-back { position: fixed; top: 10px; left: 10px; z-index: 30; border: 0; background: rgba(255,255,255,.92); border-radius: 999px; padding: 8px 14px; font-weight: 700; font-size: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.12); cursor: pointer; }
+@media (max-width: 860px) {
+  .ln section .in, .ln section .in.rev { grid-template-columns: 1fr; padding: 40px 18px; gap: 28px; } .ln section .in.rev .ph { order: 0; }
+  .ln .tx { text-align: center; } .ln .row { justify-content: center; } .ln-dl { text-align: left; }
+}

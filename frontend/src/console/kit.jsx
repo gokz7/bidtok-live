@@ -45,7 +45,7 @@ export function Page({ title, sub, actions, children }) {
     </div>
   );
 }
-export const Card = ({ title, sub, children, style }) => <div className="cx-card" style={style}>{title && <h3>{title}</h3>}{sub && <p className="sub">{sub}</p>}{children}</div>;
+export const Card = ({ title, sub, children, style, actions }) => <div className="cx-card" style={style}>{title && (actions ? <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}><h3 style={{ margin: 0 }}>{title}</h3><span style={{ flex: 1 }} />{actions}</div> : <h3>{title}</h3>)}{sub && <p className="sub">{sub}</p>}{children}</div>;
 export const Stat = ({ label, value, sub, tone, onClick }) => <div className={'cx-stat' + (tone ? ' t-' + tone : '') + (onClick ? ' click' : '')} onClick={onClick}><span>{label}</span><b className="num">{value}</b>{sub && <i>{sub}</i>}</div>;
 export const Badge = ({ tone, children }) => <span className={'cx-badge' + (tone ? ' ' + tone : '')}>{children}</span>;
 export const Empty = ({ title, text }) => <div className="cx-empty"><b>{title}</b>{text}</div>;

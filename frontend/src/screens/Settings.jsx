@@ -1,16 +1,18 @@
-import { useState } from 'react';
-import { ChevronRight, KeyRound, MapPin, Package, Heart, ShoppingCart, Headphones, LogOut, Info } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronRight, KeyRound, MapPin, Package, Heart, ShoppingCart, Headphones, LogOut, Info, CircleHelp, Shield, FileText, MessageCircle } from 'lucide-react';
 import { api } from '../api.js';
 import { PageHead, Sheet } from '../ui.jsx';
 
 export function HelpSheet({ onClose }) {
+  const [list, setList] = useState(null);
+  useEffect(() => { api.get('/api/help').then((d) => setList(d.articles)).catch(() => setList([])); }, []);
+  const topics = [...new Set((list || []).map((a) => a.topic))];
   return (
     <Sheet title="Help Centre" onClose={onClose}>
-      <div style={{ display: 'grid', gap: 14, fontSize: 14, lineHeight: 1.5 }}>
-        <div><b>Where is my order?</b><br />Profile → Your orders. Each order shows its stage: To pay, To ship, To receive.</div>
-        <div><b>I have a question about a product</b><br />Open the product, tap the seller, then Message.</div>
-        <div><b>Payments</b><br />Checkout runs in Razorpay test mode in this build, so no real money moves.</div>
-        <div><b>Returns and refunds</b><br />Not available in this version.</div>
+      <div className="help-list">
+        {!list && <div className="empty">Loading...</div>}
+        {list && !list.length && <div className="empty">No help articles yet.</div>}
+        {topics.map((t) => <div key={t}><div className="topic">{t}</div>{list.filter((a) => a.topic === t).map((a) => <details key={a.id}><summary>{a.title}</summary><p style={{ whiteSpace: 'pre-wrap' }}>{a.body}</p></details>)}</div>)}
       </div>
     </Sheet>
   );
@@ -44,10 +46,17 @@ export default function Settings({ onBack, onNav, onLogout, toast }) {
           <Row icon={ShoppingCart} label="Cart" onClick={() => onNav('cart')} />
         </div>
         <div className="set-h">Support &amp; about</div>
-        <div className="wcard"><Row icon={Headphones} label="Help Centre" onClick={() => setHelp(true)} /></div>
+        <div className="wcard">
+          <Row icon={Headphones} label="Help Centre" onClick={() => setHelp(true)} />
+          <Row icon={CircleHelp} label="FAQ" onClick={() => onNav('info', { key: 'faq' })} />
+          <Row icon={Info} label="About us" onClick={() => onNav('info', { key: 'about' })} />
+          <Row icon={MessageCircle} label="Contact us" onClick={() => onNav('info', { key: 'contact' })} />
+          <Row icon={Shield} label="Privacy policy" onClick={() => onNav('info', { key: 'privacy' })} />
+          <Row icon={FileText} label="Terms of service" onClick={() => onNav('info', { key: 'terms' })} />
+        </div>
         <div className="set-h">Login</div>
         <div className="wcard"><Row icon={LogOut} label="Log out" onClick={onLogout} /></div>
-        <div className="set-ver"><Info size={13} style={{ verticalAlign: -2 }} /> ShopOn v26</div>
+        <div className="set-ver"><Info size={13} style={{ verticalAlign: -2 }} /> ShopOn v27</div>
       </div>
       {help && <HelpSheet onClose={() => setHelp(false)} />}
       {pw && (

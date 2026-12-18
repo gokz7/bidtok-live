@@ -15,8 +15,8 @@ function Password({ value, onChange, placeholder = 'Password', auto }) {
   );
 }
 
-export default function Auth({ onLogin }) {
-  const [view, setView] = useState('welcome'); // welcome | login | signup | username | forgot | reset
+export default function Auth({ onLogin, start }) {
+  const [view, setView] = useState(start || 'welcome'); // welcome | login | signup | username | forgot | reset
   const [f, setF] = useState({ who: '', username: '', email: '', password: '', code: '' });
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');

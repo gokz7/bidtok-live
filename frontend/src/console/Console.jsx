@@ -1,6 +1,6 @@
 // Desktop admin console at /admin. Separate from the phone app: sidebar layout, tables, filters.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutDashboard, Users as UsersIcon, Flag, MessageSquareWarning, Package, ShoppingCart, TriangleAlert, CreditCard, Truck, CircleDollarSign, FolderOpen, Video, Settings as Cog, LogOut } from 'lucide-react';
+import { LayoutDashboard, Users as UsersIcon, Flag, MessageSquareWarning, Package, ShoppingCart, TriangleAlert, CreditCard, Truck, CircleDollarSign, FolderOpen, Video, Settings as Cog, LogOut, Clock, Boxes, Gavel, MapPin, Home, BookOpen, CircleHelp, Info, Shield, FileCheck, MessageCircle, CircleUserRound } from 'lucide-react';
 import './console.css';
 import { api, getToken, setToken } from '../api.js';
 import { Logo } from '../ui.jsx';
@@ -9,14 +9,19 @@ import { Ctx } from './kit.jsx';
 import { Dashboard, Users, Inventory } from './People.jsx';
 import { Orders, Shipments, Transactions, Revenue } from './Commerce.jsx';
 import { Shows, Categories, Disputes, Reports, Flags, Settings } from './Platform.jsx';
+import { LandingEditor, TextPageEditor, HelpArticles, BusinessAddress, ShippingProfiles, Approvals, FlaggedAuctions, Profile } from './Content.jsx';
+
+const About = () => <TextPageEditor pk="about" />, Faq = () => <TextPageEditor pk="faq" />, Privacy = () => <TextPageEditor pk="privacy" />, Terms = () => <TextPageEditor pk="terms" />, Contact = () => <TextPageEditor pk="contact" />;
 
 const NAV = [
   ['OVERVIEW', [['dashboard', 'Dashboard', LayoutDashboard]]],
-  ['USER MANAGEMENT', [['users', 'Users', UsersIcon], ['reports', 'Reported Cases', Flag, 'reports'], ['flags', 'Chat Flags', MessageSquareWarning, 'flags']]],
+  ['USER MANAGEMENT', [['users', 'Users', UsersIcon], ['approvals', 'Pending Approvals', Clock, 'approvals'], ['reports', 'Reported Cases', Flag, 'reports'], ['flags', 'Chat Flags', MessageSquareWarning, 'flags']]],
   ['COMMERCE', [['inventory', 'Inventory', Package], ['orders', 'Orders', ShoppingCart], ['disputes', 'Disputes', TriangleAlert, 'disputes'], ['transactions', 'Transactions', CreditCard], ['shipments', 'Shipments', Truck, 'needsShipping']]],
-  ['PLATFORM', [['revenue', 'Revenue', CircleDollarSign], ['categories', 'Categories', FolderOpen], ['shows', 'Shows', Video], ['settings', 'Settings', Cog]]],
+  ['PLATFORM', [['revenue', 'Revenue', CircleDollarSign], ['categories', 'Categories', FolderOpen], ['shows', 'Shows', Video], ['shipping-profiles', 'Shipping Profiles', Boxes], ['flagged-auctions', 'Flagged Auctions', Gavel], ['business', 'Business Address', MapPin]]],
+  ['PAGES', [['landing', 'Landing Page', Home], ['help', 'General', BookOpen], ['faq', 'FAQ', CircleHelp], ['about', 'About Us', Info], ['privacy', 'Privacy Policy', Shield], ['terms', 'Terms of Service', FileCheck], ['contact', 'Contact Us', MessageCircle, 'messages']]],
+  ['ACCOUNT', [['profile', 'Profile', CircleUserRound], ['settings', 'Settings', Cog]]],
 ];
-const PAGES = { dashboard: Dashboard, users: Users, inventory: Inventory, orders: Orders, shipments: Shipments, transactions: Transactions, revenue: Revenue, shows: Shows, categories: Categories, disputes: Disputes, reports: Reports, flags: Flags, settings: Settings };
+const PAGES = { dashboard: Dashboard, users: Users, inventory: Inventory, orders: Orders, shipments: Shipments, transactions: Transactions, revenue: Revenue, shows: Shows, categories: Categories, disputes: Disputes, reports: Reports, flags: Flags, settings: Settings, approvals: Approvals, 'shipping-profiles': ShippingProfiles, 'flagged-auctions': FlaggedAuctions, business: BusinessAddress, landing: LandingEditor, help: HelpArticles, faq: Faq, about: About, privacy: Privacy, terms: Terms, contact: Contact, profile: Profile };
 const pageFromPath = () => { const p = location.pathname.replace(/^\/admin\/?/, '').split('/')[0]; return PAGES[p] ? p : 'dashboard'; };
 
 function Gate({ user, onLogout }) {
