@@ -318,6 +318,17 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS qty INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_auction_id_key;
 -- an AUCTION can still only ever produce one order (even if the closer runs twice)
 CREATE UNIQUE INDEX IF NOT EXISTS orders_one_per_auction ON orders (auction_id) WHERE kind = 'auction';
+-- admin console: categories, settings, disputes, reports, chat flags, refunds
+CREATE TABLE IF NOT EXISTS categories (id SERIAL PRIMARY KEY, name TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0, created_at BIGINT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS categories_name_ci ON categories (lower(name));
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS disputes (id SERIAL PRIMARY KEY, order_id INTEGER NOT NULL, buyer_id INTEGER NOT NULL, reason TEXT NOT NULL, details TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', resolution TEXT, note TEXT, created_at BIGINT NOT NULL, resolved_at BIGINT);
+CREATE INDEX IF NOT EXISTS idx_disputes_status ON disputes(status, id DESC);
+CREATE TABLE IF NOT EXISTS reports (id SERIAL PRIMARY KEY, reporter_id INTEGER NOT NULL, kind TEXT NOT NULL, target_id INTEGER NOT NULL, reason TEXT NOT NULL, details TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', note TEXT, created_at BIGINT NOT NULL, resolved_at BIGINT);
+CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, id DESC);
+CREATE TABLE IF NOT EXISTS chat_flags (id SERIAL PRIMARY KEY, auction_id INTEGER, user_id INTEGER NOT NULL, text TEXT NOT NULL, reasons TEXT NOT NULL, score INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'new', hidden INTEGER NOT NULL DEFAULT 0, created_at BIGINT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_flags_status ON chat_flags(status, id DESC);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS refunded_at BIGINT;
 `;
 
 // Create tables on startup (safe to run every time).

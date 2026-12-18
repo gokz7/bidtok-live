@@ -44,3 +44,14 @@ export async function send(me, peerId, text) {
 }
 
 export const dmUnread = async (me) => Number((await db.get('SELECT COUNT(*) AS n FROM messages WHERE to_id = ? AND read_at IS NULL', me)).n);
+
+// Find another account by name so anyone can start a chat (not only from a shop page).
+export async function findUsers(me, q) {
+  const term = String(q || '').trim().toLowerCase().replace(/^@/, '').slice(0, 30);
+  if (term.length < 1) return [];
+  const rows = await db.all(
+    "SELECT id, username FROM users WHERE id <> ? AND suspended = 0 AND lower(username) LIKE ? ORDER BY (lower(username) = ?) DESC, username LIMIT 10",
+    me, `%${term.replace(/[%_]/g, '')}%`, term
+  );
+  return rows.map((r) => ({ id: r.id, username: r.username }));
+}

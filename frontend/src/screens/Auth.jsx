@@ -16,13 +16,14 @@ function Password({ value, onChange, placeholder = 'Password', auto }) {
 }
 
 export default function Auth({ onLogin }) {
-  const [view, setView] = useState('welcome'); // welcome | login | signup | forgot | reset
+  const [view, setView] = useState('welcome'); // welcome | login | signup | username | forgot | reset
   const [f, setF] = useState({ who: '', username: '', email: '', password: '', code: '' });
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
   const [canReset, setCanReset] = useState(true);
   const [wait, setWait] = useState(0); // resend countdown
+  const [avail, setAvail] = useState('idle'); // idle | checking | ok | taken | bad
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const go = (v) => { setErr(''); setInfo(''); setView(v); };
 
@@ -33,6 +34,17 @@ export default function Auth({ onLogin }) {
     return () => clearTimeout(t);
   }, [wait]);
 
+  useEffect(() => {
+    if (view !== 'username') return;
+    const name = f.username.trim();
+    if (!name) { setAvail('idle'); return; }
+    if (!/^[a-zA-Z0-9_]{3,20}$/.test(name)) { setAvail('bad'); return; }
+    setAvail('checking');
+    let live = true;
+    const t = setTimeout(() => api.get(`/api/auth/username?name=${encodeURIComponent(name)}`).then((r) => { if (live) setAvail(r.available ? 'ok' : 'taken'); }).catch(() => { if (live) setAvail('idle'); }), 350);
+    return () => { live = false; clearTimeout(t); };
+  }, [f.username, view]);
+
   async function run(fn) {
     setErr(''); setBusy(true);
     try { await fn(); } catch (e) { setErr(e.message); } finally { setBusy(false); }
@@ -40,6 +52,11 @@ export default function Auth({ onLogin }) {
 
   const login = (e) => { e.preventDefault(); run(async () => { const r = await api.post('/api/auth/login', { email: f.who.trim(), password: f.password }); onLogin(r.token, r.user); }); };
   const signup = (e) => { e.preventDefault(); run(async () => { const r = await api.post('/api/auth/register', { username: f.username.trim(), email: f.email.trim(), password: f.password }); onLogin(r.token, r.user); }); };
+  const next = (e) => {
+    e.preventDefault();
+    if (!f.username) { const base = f.email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '').slice(0, 16); if (base.length >= 3) setF((x) => ({ ...x, username: base })); }
+    go('username');
+  };
   const sendCode = (e) => {
     e?.preventDefault();
     run(async () => { await api.post('/api/auth/forgot', { email: f.email.trim() }); setWait(45); setInfo(''); setF((x) => ({ ...x, code: '', password: '' })); setView('reset'); });
@@ -54,7 +71,7 @@ export default function Auth({ onLogin }) {
   ];
   const userOk = /^[a-zA-Z0-9_]{3,20}$/.test(f.username);
   const mailOk = /^\S+@\S+\.\S+$/.test(f.email);
-  const back = view === 'welcome' ? null : view === 'reset' ? 'forgot' : view === 'forgot' ? 'login' : 'welcome';
+  const back = view === 'welcome' ? null : view === 'username' ? 'signup' : view === 'reset' ? 'forgot' : view === 'forgot' ? 'login' : 'welcome';
 
   return (
     <div className="auth-wrap">
@@ -92,18 +109,33 @@ export default function Auth({ onLogin }) {
         </>
       )}
 
-      {view === 'signup' && (
+      {view === 'username' && (
         <>
           <form className="auth-main" onSubmit={signup} style={{ justifyContent: 'flex-start', paddingTop: 12 }}>
+            <h1 className="auth-form-title">Choose your username</h1>
+            <p className="muted" style={{ margin: '0 0 8px', fontSize: 14 }}>Step 2 of 2. This is the name other people see. Pick one you like, because you can&apos;t change it later.</p>
+            <div className="field"><input className="input" placeholder="Username" value={f.username} onChange={set('username')} autoFocus autoCapitalize="none" autoCorrect="off" autoComplete="username" maxLength={20} style={{ paddingRight: 14 }} /></div>
+            <div className="mini" style={{ marginTop: 8, minHeight: 18, color: avail === 'ok' ? '#1f7a3d' : avail === 'taken' || avail === 'bad' ? '#b4132f' : 'var(--muted)' }}>
+              {avail === 'checking' ? 'Checking...' : avail === 'ok' ? `@${f.username.trim()} is available` : avail === 'taken' ? 'That username is taken. Try another.' : avail === 'bad' || (f.username && !userOk) ? '3 to 20 letters, numbers or underscore' : '3 to 20 letters, numbers or underscore'}
+            </div>
+            {err && <div className="error" role="alert">{err}</div>}
+            <button className="btn btn-accent btn-block" style={{ marginTop: 20, opacity: avail === 'ok' ? 1 : 0.45 }} disabled={busy || avail !== 'ok'}>{busy ? 'Creating...' : 'Create account'}</button>
+            <p className="terms">By continuing, you agree to ShopOn&apos;s Terms of Service and confirm that you have read our Privacy Policy.</p>
+          </form>
+          <div className="auth-foot"><button className="link" onClick={() => go('signup')}>Back</button></div>
+        </>
+      )}
+
+      {view === 'signup' && (
+        <>
+          <form className="auth-main" onSubmit={next} style={{ justifyContent: 'flex-start', paddingTop: 12 }}>
             <h1 className="auth-form-title">Sign up</h1>
-            <p className="muted" style={{ margin: '0 0 8px', fontSize: 14 }}>One account to buy, bid, sell and go live.</p>
-            <div className="field"><input className="input" placeholder="Username" value={f.username} onChange={set('username')} autoCapitalize="none" autoCorrect="off" autoComplete="username" maxLength={20} style={{ paddingRight: 14 }} /></div>
-            {f.username && !userOk && <div className="mini" style={{ marginTop: 6, color: '#b4132f' }}>3 to 20 letters, numbers or underscore</div>}
+            <p className="muted" style={{ margin: '0 0 8px', fontSize: 14 }}>One account to buy, bid, sell and go live. Step 1 of 2: email and password.</p>
             <div className="field"><input className="input" type="email" placeholder="Email" value={f.email} onChange={set('email')} autoCapitalize="none" autoComplete="email" style={{ paddingRight: 14 }} /></div>
             <Password value={f.password} onChange={set('password')} auto="new-password" />
             <ul className="rules">{rules.map(([t, ok]) => <li key={t} className={ok ? 'pass' : ''}>{ok ? <Check size={14} /> : <Circle size={14} />}{t}</li>)}</ul>
             {err && <div className="error" role="alert">{err}</div>}
-            <button className="btn btn-accent btn-block" style={{ marginTop: 20, opacity: !(userOk && mailOk && f.password.length >= 8) ? 0.45 : 1 }} disabled={busy || !(userOk && mailOk && f.password.length >= 8)}>{busy ? 'Creating...' : 'Sign up'}</button>
+            <button className="btn btn-accent btn-block" style={{ marginTop: 20, opacity: !(mailOk && f.password.length >= 8) ? 0.45 : 1 }} disabled={busy || !(mailOk && f.password.length >= 8)}>Next</button>
             <p className="terms">By continuing, you agree to ShopOn&apos;s Terms of Service and confirm that you have read our Privacy Policy.</p>
           </form>
           <div className="auth-foot">Already have an account? <button className="link" onClick={() => go('login')}>Log in</button></div>

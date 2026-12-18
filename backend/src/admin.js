@@ -19,9 +19,9 @@ export async function stats() {
   const c = async (sql, ...a) => n((await db.get(sql, ...a))?.c);
   const users = await c('SELECT COUNT(*) AS c FROM users');
   const sellers = await c('SELECT COUNT(DISTINCT seller_id) AS c FROM auctions WHERE removed = 0');
-  const orders = await db.all('SELECT price, qty, status, created_at FROM orders');
+  const orders = await db.all('SELECT price, qty, status, created_at, refunded_at FROM orders');
   const amt = (o) => n(o.price) * n(o.qty || 1);
-  const paid = orders.filter((o) => o.status !== 'pending_payment');
+  const paid = orders.filter((o) => o.status !== 'pending_payment' && !o.refunded_at);
   const sum = (l) => l.reduce((s, o) => s + amt(o), 0);
   const days = Array.from({ length: 7 }, (_, i) => {
     const start = new Date(now - (6 - i) * day); start.setHours(0, 0, 0, 0);
@@ -32,7 +32,7 @@ export async function stats() {
   const top = await db.all(
     `SELECT u.id, u.username, COUNT(o.id) AS orders, SUM(o.price * o.qty) AS sales
      FROM orders o JOIN auctions a ON a.id = o.auction_id JOIN users u ON u.id = a.seller_id
-     WHERE o.status <> 'pending_payment' GROUP BY u.id, u.username ORDER BY sales DESC LIMIT 5`
+     WHERE o.status <> 'pending_payment' AND o.refunded_at IS NULL GROUP BY u.id, u.username ORDER BY sales DESC LIMIT 5`
   );
   const recent = await db.all('SELECT l.action, l.target, l.at, u.username AS admin FROM admin_log l LEFT JOIN users u ON u.id = l.admin_id ORDER BY l.id DESC LIMIT 8');
   return {
@@ -40,7 +40,7 @@ export async function stats() {
     shows: { live: await c("SELECT COUNT(*) AS c FROM shows WHERE status = 'live'"), scheduled: await c("SELECT COUNT(*) AS c FROM shows WHERE status = 'scheduled'"), total: await c("SELECT COUNT(*) AS c FROM shows WHERE status <> 'draft'") },
     listings: { auctions: await c("SELECT COUNT(*) AS c FROM auctions WHERE status = 'active' AND kind = 'auction' AND removed = 0"), products: await c("SELECT COUNT(*) AS c FROM auctions WHERE status = 'active' AND kind = 'fixed' AND removed = 0"), streaming: 0, total: await c('SELECT COUNT(*) AS c FROM auctions') },
     bids: await c('SELECT COUNT(*) AS c FROM bids'),
-    orders: { total: orders.length, paid: paid.length, sales: sum(paid), salesToday: sum(paid.filter((o) => n(o.created_at) > now - day)), pending: orders.length - paid.length },
+    orders: { total: orders.length, paid: paid.length, refunded: orders.filter((o) => o.refunded_at).length, sales: sum(paid), salesToday: sum(paid.filter((o) => n(o.created_at) > now - day)), pending: orders.filter((o) => o.status === 'pending_payment').length },
     days, top: top.map((t) => ({ id: t.id, username: t.username, orders: n(t.orders), sales: n(t.sales) })), recent: recent.map((r) => ({ ...r, at: n(r.at) })),
   };
 }

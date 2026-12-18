@@ -19,8 +19,10 @@
     "test:sell": "node test/sell.mjs",
     "test:show": "node test/show.mjs",
     "test:admin": "node test/admin.mjs",
+    "test:console": "node test/console.mjs",
     "test:delete": "node test/delete.mjs",
     "test:endlot": "node test/endlot.mjs",
+    "test:dm": "node test/dm.mjs",
     "test:checkout": "node test/checkout.mjs"
   },
   "dependencies": {

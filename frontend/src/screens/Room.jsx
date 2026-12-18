@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutList, ChevronLeft, ChevronRight, ChevronDown, ChevronsRight, Skull, Star, Eye, Minus, Plus, Send, Video, VideoOff, SwitchCamera, Volume2, Heart, Share2, ShoppingBag } from 'lucide-react';
+import { LayoutList, ChevronLeft, ChevronRight, ChevronDown, ChevronsRight, Skull, Star, Eye, Minus, Plus, Send, Video, VideoOff, SwitchCamera, Volume2, Heart, Share2, ShoppingBag, Flag } from 'lucide-react';
 import { api, getSocket, mediaUrl, getConfig } from '../api.js';
 import { useLiveStream } from '../Stream.jsx';
 import { money, clock, useNow, Confirm, shareLot, Avatar, Sheet } from '../ui.jsx';
 import { useShop } from '../store.jsx';
 import ProductSheet from './ProductSheet.jsx';
 import HostConsole from './HostConsole.jsx';
+import { ReportSheet } from '../Moderation.jsx';
 
 const seenIntro = new Set(); // entry animation plays once per auction per session
 
@@ -69,6 +70,7 @@ export default function Room({ id, user, onBack, onPay, onCart, onSeller, onChat
   const prevTop = useRef(null);
   const [canStream, setCanStream] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [report, setReport] = useState(false);
   const [confirmBuy, setConfirmBuy] = useState(false);
   const [askDel, setAskDel] = useState(false);
   const [qty, setQty] = useState(1);
@@ -234,7 +236,7 @@ export default function Room({ id, user, onBack, onPay, onCart, onSeller, onChat
     e.preventDefault();
     const t = text.trim();
     if (!t) return;
-    getSocket()?.emit('chat_message', { auctionId: id, text: t }, (ack) => { if (!ack?.ok) toast('Message not sent'); });
+    getSocket()?.emit('chat_message', { auctionId: id, text: t }, (ack) => { if (!ack?.ok) toast('Message not sent'); else if (ack.held) toast('Not sent: phone numbers, links and other apps aren’t allowed in chat'); });
     setText('');
   }
 
@@ -265,6 +267,7 @@ export default function Room({ id, user, onBack, onPay, onCart, onSeller, onChat
             {!isHost && <button className={'rail-btn' + (wish.has(a.id) ? ' on' : '')} onClick={() => toggle('wish', a.id)} aria-label="Favourite" aria-pressed={wish.has(a.id)}><span className="ri"><Heart size={22} fill={wish.has(a.id) ? 'currentColor' : 'none'} /></span>Save</button>}
             <button className="rail-btn" onClick={() => shareLot(a, toast)} aria-label="Share"><span className="ri"><Share2 size={21} /></span>Share</button>
             {isHost && a.showId && <button className="rail-btn" onClick={() => setConsole(true)} aria-label="Show console"><span className="ri" style={{ background: 'var(--yellow)', color: '#111' }}><LayoutList size={21} /></span>Console</button>}
+            {!isHost && <button className="rail-btn" onClick={() => setReport(true)} aria-label="Report"><span className="ri"><Flag size={20} /></span>Report</button>}
             <button className="rail-btn bag" onClick={() => setSheet(true)} aria-label="View product"><span className="ri"><ShoppingBag size={21} /></span>Product</button>
           </div>
         )} />
@@ -371,6 +374,7 @@ export default function Room({ id, user, onBack, onPay, onCart, onSeller, onChat
           <input className="input" inputMode="numeric" autoFocus value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, '').slice(0, 8))} aria-label="Bid amount" />
         </Sheet>
       )}
+      {report && <ReportSheet kind={a.showId ? 'show' : 'listing'} id={a.showId || a.id} toast={toast} onClose={() => setReport(false)} />}
       {sheet && <ProductSheet a={a} user={user} live={live} canBuyNow={!!canBuyNow && !busy} onBuyNow={() => setConfirmBuy(true)} onClose={() => setSheet(false)} toast={toast} onSeller={onSeller} onChat={onChat} />}
       {askEnd && <Confirm title="End stream and auction?" text={a.topBidder ? `The auction ends now. @${a.topBidder} wins at ${money(a.currentBid)}. Nobody can bid after this.` : 'There are no bids yet. The auction will end with no sale.'} ok="End now"
         onYes={async () => { setAskEnd(false); try { await api.post(`/api/auctions/${a.id}/end`); } catch (e) { toast(e.message); } }} onNo={() => setAskEnd(false)} />}

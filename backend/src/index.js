@@ -15,7 +15,7 @@ import { seed } from './seed.js';
 import { sendMail, mailEnabled, resetEmail } from './mail.js';
 import { setPing } from './notify.js';
 import { listAddresses, addAddress, setDefault, deleteAddress, deliveryFor } from './addresses.js';
-import { conversations, thread, send as sendDm, dmUnread } from './messages.js';
+import { conversations, thread, send as sendDm, dmUnread, findUsers } from './messages.js';
 import {
   toggleSave, saveIds, savedLots, myBids, checkoutCart, addReview, reviewsFor, toggleHelpful,
   sellerOrders, removeUnpaidOrder, setShipping, notifyPaid, inbox, unreadCount, markAllRead,
@@ -34,6 +34,7 @@ if (!process.env.JWT_SECRET) console.warn('[warn] JWT_SECRET not set, using an i
 import { CATEGORIES, CONDITIONS, SUGGESTED_TAGS } from './categories.js';
 import { listProfiles, addProfile, saveListing, getListing, listListings, publishListing, deleteListing, listingProblems, saveShow, getShow, scheduleShow, cancelShow, listShows, showProblems, showConsole, startShow, startLot, endLotNow, endShow, showLiveInfo, removeOwnAuction } from './sell.js';
 import { isAdminEmail, adminOnly, stats as adminStats, users as adminUsers, adminShows, adminListings, adminOrders, removeAuction, takedownShow, setSuspended, clearAll } from './admin.js';
+import * as cx from './console.js';
 const CLOUD = process.env.CLOUDINARY_CLOUD_NAME || '';
 const CLOUD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || '';
 // Live video (LiveKit). Without these three variables the app still works, with the old simulated stage.
@@ -49,6 +50,7 @@ const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(here, '..', 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 await seed(); // only seeds when the database is empty
+await cx.initCategories();
 
 const app = express();
 app.set('trust proxy', 1); // behind Render's proxy: use the real client IP for rate limits
@@ -206,6 +208,13 @@ app.get('/api/config', (_req, res) =>
     passwordReset: mailEnabled(),
   })
 );
+
+app.get('/api/auth/username', rateLimit('uname', 60, 60_000), h(async (req) => {
+  const name = String(req.query.name || '');
+  if (!/^[a-zA-Z0-9_]{3,20}$/.test(name)) return { available: false, valid: false };
+  const hit = await db.get('SELECT 1 AS x FROM users WHERE lower(username) = lower(?)', name);
+  return { available: !hit, valid: true };
+}));
 
 app.post('/api/auth/register', rateLimit('register', 10, 3_600_000), h(async (req) => {
   const { username, email, password } = req.body || {};
@@ -461,6 +470,48 @@ app.post('/api/admin/shows/:id/takedown', ...adm(async (req) => {
   return r;
 }));
 
+// ---------- admin console (desktop /admin) ----------
+const pageQ = (req) => req.query;
+app.get('/api/admin/dashboard', ...adm(async () => ({ ...(await adminStats()), ...(await cx.dashboardExtras()) })));
+app.get('/api/admin/c/users', ...adm(async (req) => cx.adminUserList(pageQ(req), isAdminEmail)));
+app.get('/api/admin/c/users/:id', ...adm(async (req) => cx.adminUserDetail(toId(req.params.id), isAdminEmail)));
+app.get('/api/admin/c/inventory', ...adm(async (req) => cx.adminInventory(pageQ(req))));
+app.get('/api/admin/c/orders', ...adm(async (req) => cx.adminOrderList(pageQ(req))));
+app.get('/api/admin/c/orders/:id', ...adm(async (req) => cx.adminOrderDetail(toId(req.params.id))));
+app.post('/api/admin/c/orders/:id/ship', ...adm(async (req) => cx.adminSetShipping(req.user.id, toId(req.params.id), 'ship')));
+app.post('/api/admin/c/orders/:id/deliver', ...adm(async (req) => cx.adminSetShipping(req.user.id, toId(req.params.id), 'deliver')));
+app.post('/api/admin/c/orders/:id/refund', ...adm(async (req) => cx.adminRefund(req.user.id, toId(req.params.id))));
+app.get('/api/admin/c/shows', ...adm(async (req) => cx.adminShowList(pageQ(req))));
+app.get('/api/admin/c/shows/:id', ...adm(async (req) => cx.adminShowDetail(toId(req.params.id))));
+app.get('/api/admin/c/transactions', ...adm(async (req) => cx.adminTransactions(pageQ(req))));
+app.get('/api/admin/c/revenue', ...adm(async () => cx.adminRevenue()));
+app.get('/api/admin/c/shipments', ...adm(async (req) => cx.adminShipments(pageQ(req))));
+app.get('/api/admin/c/categories', ...adm(async (req) => ({ categories: await cx.adminCategories(req.query.q) })));
+app.post('/api/admin/c/categories', ...adm(async (req) => cx.addCategory(req.user.id, req.body?.name)));
+app.put('/api/admin/c/categories/:id', ...adm(async (req) => cx.editCategory(req.user.id, toId(req.params.id), req.body || {})));
+app.delete('/api/admin/c/categories/:id', ...adm(async (req) => cx.deleteCategory(req.user.id, toId(req.params.id))));
+app.get('/api/admin/c/disputes', ...adm(async (req) => cx.adminDisputes(pageQ(req))));
+app.post('/api/admin/c/disputes/:id/resolve', ...adm(async (req) => cx.resolveDispute(req.user.id, toId(req.params.id), req.body?.action, req.body?.note)));
+app.get('/api/admin/c/reports', ...adm(async (req) => cx.adminReports(pageQ(req))));
+app.post('/api/admin/c/reports/:id/resolve', ...adm(async (req) => {
+  const r = await cx.resolveReport(req.user.id, toId(req.params.id), req.body?.action, req.body?.note, { removeAuction, takedownShow, setSuspended });
+  if (r.suspended) io.in(`u:${r.suspended}`).disconnectSockets(true);
+  for (const a of r.closed || []) lotClosed(await getAuction(a));
+  if (r.showId) { streaming.delete(`s${r.showId}`); io.to(sroom(r.showId)).emit('stream_state', { showId: r.showId, on: false }); io.to(sroom(r.showId)).emit('show_ended', { showId: r.showId }); }
+  lobbyUpdate();
+  return { ok: true };
+}));
+app.get('/api/admin/c/flags', ...adm(async (req) => cx.adminFlags(pageQ(req))));
+app.post('/api/admin/c/flags/:id/review', ...adm(async (req) => cx.reviewFlag(req.user.id, toId(req.params.id), req.body?.status)));
+app.get('/api/admin/c/settings', ...adm(async () => cx.getSettings()));
+app.put('/api/admin/c/settings', ...adm(async (req) => cx.saveSettings(req.user.id, req.body || {})));
+
+// ---------- reports, disputes and categories used by everyone ----------
+app.get('/api/categories', h(async () => ({ categories: [...CATEGORIES] })));
+app.get('/api/report-reasons', h(async () => ({ reasons: cx.REPORT_REASONS, disputes: cx.disputeReasons })));
+app.post('/api/reports', auth, rateLimit('report', 20, 600_000, uid), h((req) => cx.fileReport(req.user.id, String(req.body?.kind || ''), toId(req.body?.id), String(req.body?.reason || ''), req.body?.details)));
+app.post('/api/orders/:id/dispute', auth, rateLimit('dispute', 10, 600_000, uid), h((req) => cx.openDispute(req.user.id, toId(req.params.id), String(req.body?.reason || ''), req.body?.details)));
+
 const sellerOnly = (req) => { if (req.user.role !== 'seller') throw new HttpError(403, 'Seller accounts only'); };
 
 // ---- seller: shipping profiles, listings, shows ----
@@ -567,6 +618,7 @@ app.post('/api/orders/:id/pay-simulated', auth, h(async (req) => {
 }));
 
 // ---------- feed ----------
+app.get('/api/users/search', auth, rateLimit('usrch', 60, 60_000, (r) => r.user.id), h(async (req) => ({ users: await findUsers(req.user.id, req.query.q) })));
 app.get('/api/users/:id/posts', auth, h(async (req) => ({ posts: await userPosts(toId(req.params.id), req.user.id) })));
 
 // ---------- delivery addresses ----------
@@ -672,6 +724,8 @@ io.on('connection', (socket) => {
       const id = toId(p?.auctionId);
       const text = String(p?.text || '').trim().slice(0, 200);
       if (!text || !(await getAuction(id))) return ack?.({ ok: false });
+      const chk = await cx.checkChat(socket.data.user.id, id, text);
+      if (chk.flagged && chk.hidden) return ack?.({ ok: true, held: true }); // kept for the admin, not shown in the chat
       const msg = await addChat(id, socket.data.user.id, text);
       io.to(room(id)).emit('chat', { auctionId: id, msg });
       ack?.({ ok: true });

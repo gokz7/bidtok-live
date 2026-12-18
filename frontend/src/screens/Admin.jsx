@@ -105,6 +105,7 @@ export default function Admin({ onBack, toast }) {
   return (
     <div className="page admin">
       <PageHead title="Admin panel" onBack={onBack} right={<ShieldCheck size={20} />} />
+      <a className="ad-btn" style={{ display: 'block', textAlign: 'center', margin: '0 0 10px', textDecoration: 'none' }} href="/admin" target="_blank" rel="noreferrer">Open the full desktop admin console</a>
       <div className="ad-tabs">{TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); setQ(''); setArmed(null); }}>{l}</button>)}</div>
       {['users', 'shows', 'listings'].includes(tab) && (
         <label className="ad-search"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tab === 'users' ? 'Search name or email' : tab === 'shows' ? 'Search show or seller' : 'Search item or seller'} /></label>

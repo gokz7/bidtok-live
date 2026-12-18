@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { MessageCircle, Star, Store } from 'lucide-react';
 import { api } from '../api.js';
 import { Avatar, PageHead, Empty, useNow, Stars } from '../ui.jsx';
+import { ReportSheet } from '../Moderation.jsx';
 import { ProductCard, CardSkeletons } from '../Card.jsx';
 import PostGrid from '../PostGrid.jsx';
 
@@ -13,6 +14,7 @@ export default function SellerPage({ me, sellerId, onBack, onOpen, onChat, toast
   const [askDel, setAskDel] = useState(null);
   const [posts, setPosts] = useState(null);
   const [following, setFollowing] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [tab, setTab] = useState('shop');
   const now = useNow(1000);
 
@@ -49,6 +51,8 @@ export default function SellerPage({ me, sellerId, onBack, onOpen, onChat, toast
           <button className="btn btn-outline" onClick={() => onChat(sellerId, u.user.username)}><MessageCircle size={18} /> Message</button>
         </div>
       )}
+      {!mine && u && <button className="btn btn-ghost btn-sm" style={{ margin: '0 auto 6px', display: 'flex' }} onClick={() => setReporting(true)}>Report this account</button>}
+      {reporting && <ReportSheet kind="user" id={sellerId} toast={toast} onClose={() => setReporting(false)} />}
       <div className="tabs" style={{ top: 48, marginTop: 8 }}>
         <button className={'tab' + (tab === 'shop' ? ' on' : '')} onClick={() => setTab('shop')}>Shop</button>
         <button className={'tab' + (tab === 'videos' ? ' on' : '')} onClick={() => setTab('videos')}>Videos</button>

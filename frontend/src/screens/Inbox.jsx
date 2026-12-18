@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bell, Gavel, Package, Trophy, Truck, UserPlus, MessageCircle, Star, CreditCard, PackageX, ShoppingBag, Inbox as Tray, ChevronLeft } from 'lucide-react';
+import { Search, Bell, Gavel, Package, Trophy, Truck, UserPlus, MessageCircle, Star, CreditCard, PackageX, ShoppingBag, Inbox as Tray, ChevronLeft } from 'lucide-react';
 import { api, getSocket } from '../api.js';
-import { ago, Avatar } from '../ui.jsx';
+import { ago, Avatar, Sheet } from '../ui.jsx';
 import { useShop } from '../store.jsx';
 
 const KIND = {
@@ -27,6 +27,15 @@ export default function Inbox({ onOpenLot, onOrders, onChat, start = null }) {
   const [items, setItems] = useState(null);
   const [convs, setConvs] = useState(null);
   const [err, setErr] = useState('');
+  const [newMsg, setNewMsg] = useState(false);
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState(null);
+  useEffect(() => {
+    if (!newMsg) return;
+    if (!q.trim()) { setFound(null); return; }
+    const t = setTimeout(() => api.get(`/api/users/search?q=${encodeURIComponent(q.trim())}`).then((r) => setFound(r.users)).catch(() => setFound([])), 250);
+    return () => clearTimeout(t);
+  }, [q, newMsg]);
 
   const load = useCallback(() => api.get('/api/notifications').then((r) => { setItems(r.items); setUnread(r.unread); setErr(''); }).catch((e) => setErr(e.message)), [setUnread]);
   const loadDm = useCallback(() => api.get('/api/dm').then((r) => setConvs(r.conversations)).catch((e) => setErr(e.message)), []);
@@ -79,9 +88,10 @@ export default function Inbox({ onOpenLot, onOrders, onChat, start = null }) {
         <div className="inbox-body">
           {view === 'shopping' && (items ? <List list={shop} title="No notifications yet" text="Notifications from shops will be shown here" /> : <div className="sk" style={{ height: 64, margin: 12 }} />)}
           {view === 'account' && (items ? <List list={acct} title="No notifications yet" text="Followers and comments will be shown here" /> : <div className="sk" style={{ height: 64, margin: 12 }} />)}
+          {view === 'messages' && <button className="btn btn-accent btn-block" style={{ margin: '12px 0 4px', width: 'calc(100% - 24px)', marginLeft: 12 }} onClick={() => { setQ(''); setFound(null); setNewMsg(true); }}><MessageCircle size={18} /> New message</button>}
           {view === 'messages' && (
             !convs ? <div className="sk" style={{ height: 64, margin: 12 }} /> :
-            convs.length === 0 ? <div className="inbox-empty"><EmptyArt /><b>No messages yet</b><p>Open a seller's page and tap Message to ask about a product</p></div> :
+            convs.length === 0 ? <div className="inbox-empty"><EmptyArt /><b>No messages yet</b><p>Tap New message to find someone by username, or open a seller's page and tap Message</p></div> :
             convs.map((c) => (
               <button key={c.peerId} className="notif" onClick={() => onChat(c.peerId, c.peer)}>
                 <Avatar name={c.peer} className="" />
@@ -91,6 +101,20 @@ export default function Inbox({ onOpenLot, onOrders, onChat, start = null }) {
             ))
           )}
         </div>
+        {newMsg && (
+          <Sheet title="New message" onClose={() => setNewMsg(false)}>
+            <div className="ad-search" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0 10px' }}>
+              <Search size={16} /><input autoFocus className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a username" autoCapitalize="none" autoCorrect="off" style={{ flex: 1 }} />
+            </div>
+            {found && found.length === 0 && <p className="muted" style={{ textAlign: 'center' }}>No account found with that name.</p>}
+            {(found || []).map((u) => (
+              <button key={u.id} className="notif" onClick={() => { setNewMsg(false); onChat(u.id, u.username); }}>
+                <Avatar name={u.username} className="" />
+                <span className="n-body"><b>@{u.username}</b></span>
+              </button>
+            ))}
+          </Sheet>
+        )}
       </>
     );
   }

@@ -25,6 +25,11 @@ export const CATEGORIES = [
   'Toys & Hobbies', 'Books & Movies', 'Comics', 'Anime & Manga', 'Antiques & Vintage', 'Coins & Money',
   'Art & Handmade', 'Baby & Kids', 'Outdoors & Sports', 'Pets', 'Food & Drink', 'Cars & Bikes',
 ];
+// The admin can add, rename and switch off categories, so the list is loaded from the server and swapped in place.
+export async function loadCategories() {
+  try { const r = await api.get('/api/categories'); if (r.categories?.length) { CATEGORIES.splice(0, CATEGORIES.length, ...r.categories); return true; } } catch { /* keep the built-in list */ }
+  return false;
+}
 // 3D category pictures (Microsoft Fluent Emoji, MIT licence, see THIRD_PARTY_NOTICES.md). Emoji is the fallback.
 export const catSlug = (c) => c.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/^-+|-+$/g, '');
 export function CatImg({ c, size = 48 }) {

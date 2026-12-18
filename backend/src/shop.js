@@ -132,6 +132,7 @@ export function setShipping(sellerId, orderId, step) {
   return tx(async (t) => {
     const o = await t.get('SELECT o.*, a.seller_id AS seller_id FROM orders o JOIN auctions a ON a.id = o.auction_id WHERE o.id = ? FOR UPDATE OF o', orderId);
     if (!o || o.seller_id !== sellerId) throw new HttpError(404, 'Order not found');
+    if (o.refunded_at) throw new HttpError(409, 'This order was refunded');
     const now = Date.now();
     if (step === 'ship') {
       if (!['paid', 'paid_simulated'].includes(o.status)) throw new HttpError(409, o.status === 'pending_payment' ? 'The buyer has not paid yet' : 'This order is already shipped');

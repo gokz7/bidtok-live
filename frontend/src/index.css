@@ -1036,3 +1036,8 @@ input[type='date'].input { color-scheme: dark; }
 
 /* ---- v19: one account type, Demo 1/2/3 ---- */
 .demo-line { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 14px; }
+
+/* report / dispute sheets */
+.rp-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.rp { padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; font-size: 14px; }
+.rp.on { background: var(--yellow); border-color: var(--yellow); color: #fff; }

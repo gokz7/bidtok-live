@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Check, CreditCard, Package, Star } from 'lucide-react';
 import { api, loadScript, mediaUrl } from '../api.js';
 import { money, ago, PageHead, Empty, Sheet, Stars } from '../ui.jsx';
+import { DisputeSheet } from '../Moderation.jsx';
 
 const isPaid = (s) => ['paid', 'paid_simulated', 'shipped', 'delivered'].includes(s);
 const STATUS = {
@@ -57,6 +58,7 @@ export default function Orders({ user, toast, onBack, onOpen, onAddress, startSa
   const [busyId, setBusyId] = useState(null);
   const [open, setOpen] = useState(null);
   const [review, setReview] = useState(null);
+  const [dispute, setDispute] = useState(null);
   const [err, setErr] = useState('');
 
   const load = useCallback(async () => {
@@ -127,7 +129,7 @@ export default function Orders({ user, toast, onBack, onOpen, onAddress, startSa
           text={tab === 'all' ? (view === 'buy' ? 'Win an auction or tap Buy Now and it will show up here.' : 'When a buyer wins or buys one of your lots, it appears here.') : 'No orders in this status.'} />
       )}
       {rows.map((o) => {
-        const [label, tone] = STATUS[o.status] || [o.status, ''];
+        const [label, tone] = o.refundedAt ? ['Refunded', 'red'] : STATUS[o.status] || [o.status, ''];
         const sale = view === 'sales';
         return (
           <div className="order" key={o.id}>
@@ -146,6 +148,7 @@ export default function Orders({ user, toast, onBack, onOpen, onAddress, startSa
               <button className="btn btn-ghost btn-sm" onClick={() => setOpen(open === o.id ? null : o.id)}>{open === o.id ? 'Hide tracking' : 'Track order'}</button>
               {!sale && o.status === 'pending_payment' && <button className="btn btn-accent btn-sm" disabled={busyId === o.id} onClick={() => pay(o)}><CreditCard size={15} /> {busyId === o.id ? 'Please wait' : `Pay ${money(o.price)}`}</button>}
               {!sale && isPaid(o.status) && !o.rating && <button className="btn btn-outline btn-sm" onClick={() => setReview(o)}><Star size={15} /> Review</button>}
+              {!sale && isPaid(o.status) && !o.refundedAt && (o.openDispute ? <span className="mini" style={{ alignSelf: 'center' }}>Dispute open</span> : <button className="btn btn-ghost btn-sm" onClick={() => setDispute(o)}>Report a problem</button>)}
               {!sale && o.rating && <span className="mini" style={{ alignSelf: 'center', marginLeft: 'auto', display: 'inline-flex', gap: 6, alignItems: 'center' }}><Stars value={o.rating} size={12} /> Your review</span>}
               {sale && ['paid', 'paid_simulated'].includes(o.status) && <button className="btn btn-accent btn-sm" disabled={busyId === o.id} onClick={() => step(o, 'ship')}>Mark shipped</button>}
               {sale && o.status === 'shipped' && <button className="btn btn-accent btn-sm" disabled={busyId === o.id} onClick={() => step(o, 'deliver')}>Mark delivered</button>}
@@ -155,6 +158,7 @@ export default function Orders({ user, toast, onBack, onOpen, onAddress, startSa
         );
       })}
       {mode !== 'razorpay' && view === 'buy' && orders?.some((o) => o.status === 'pending_payment') && <p className="mini" style={{ textAlign: 'center', marginTop: 16 }}>Demo mode: paying only marks the order as paid.</p>}
+      {dispute && <DisputeSheet order={dispute} toast={toast} onClose={() => setDispute(null)} onDone={load} />}
       {review && <ReviewSheet o={review} toast={toast} onClose={() => setReview(null)} onDone={() => { setReview(null); load(); }} />}
     </div>
   );

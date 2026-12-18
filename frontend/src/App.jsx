@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Home, Search, PlusCircle, MessageSquareHeart, CircleUserRound } from 'lucide-react';
 import { api, getToken, setToken, connectSocket, disconnectSocket } from './api.js';
 import { ShopProvider, useShop } from './store.jsx';
@@ -19,7 +19,7 @@ import { stopHostStream } from './Stream.jsx';
 import SellerHub from './screens/sell/SellerHub.jsx';
 import Address from './screens/Address.jsx';
 import Settings from './screens/Settings.jsx';
-import { PageHead } from './ui.jsx';
+import { PageHead, loadCategories } from './ui.jsx';
 import Orders from './screens/Orders.jsx';
 import Cart from './screens/Cart.jsx';
 import Saved from './screens/Saved.jsx';
@@ -28,6 +28,7 @@ import Chat from './screens/Chat.jsx';
 import SellerPage from './screens/SellerPage.jsx';
 import Dashboard from './screens/Dashboard.jsx';
 import Admin from './screens/Admin.jsx';
+const ConsoleApp = lazy(() => import('./console/Console.jsx')); // desktop admin: loaded only on /admin
 
 // ?lot=ID in the URL (a shared product link) opens that product after login
 function takeLotParam() {
@@ -50,6 +51,8 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
   const [onboard, setOnboard] = useState(null); // null | the sell action to continue with after onboarding
   const [cat0, setCat0] = useState('All');
   const [q0, setQ0] = useState('');
+  const [, bump] = useState(0);
+  useEffect(() => { loadCategories().then((ok) => ok && bump((n) => n + 1)); }, []);
 
   const openRoom = (id) => setRoomId(id);
   // run a scheduled show: start it, open its first lot with the camera ready
@@ -154,6 +157,11 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
 }
 
 export default function App() {
+  if (location.pathname.startsWith('/admin')) return <Suspense fallback={null}><ConsoleApp /></Suspense>; // desktop admin console (its own layout and sign-in)
+  return <PhoneApp />;
+}
+
+function PhoneApp() {
   const [user, setUser] = useState(null);
   const [booting, setBooting] = useState(true);
   const [splash, setSplash] = useState(true);

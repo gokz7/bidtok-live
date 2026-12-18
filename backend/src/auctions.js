@@ -236,7 +236,8 @@ export const ordersFor = (userId) =>
     `SELECT id, auction_id AS "auctionId", title, emoji, image_url AS "imageUrl", seller_name AS "sellerName",
             price, qty, status, created_at AS "at", paid_at AS "paidAt", shipped_at AS "shippedAt", delivered_at AS "deliveredAt",
             (SELECT seller_id FROM auctions a WHERE a.id = orders.auction_id) AS "sellerId",
-            (SELECT r.rating FROM reviews r WHERE r.order_id = orders.id) AS rating, ship_to, kind
+            (SELECT r.rating FROM reviews r WHERE r.order_id = orders.id) AS rating, ship_to, kind, refunded_at AS "refundedAt",
+            (SELECT COUNT(*) FROM disputes d WHERE d.order_id = orders.id AND d.status = 'open') AS "openDispute"
      FROM orders WHERE user_id = ? ORDER BY id DESC`,
     userId
   );
