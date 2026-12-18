@@ -66,7 +66,7 @@ export default function SellerPage({ me, sellerId, onBack, onOpen, onChat, toast
               onClick={async () => { if (askDel !== a.id) { setAskDel(a.id); return; } setAskDel(null); try { await api.del(`/api/auctions/${a.id}`); toast('Deleted'); setLots((l) => l.filter((x) => x.id !== a.id)); } catch (e) { toast(e.message); } }}>
               {askDel === a.id ? 'Tap again to delete' : 'Delete'}</button>}
           </div>))}</div>)}
-      {tab === 'videos' && <PostGrid posts={posts} onOpenLot={onOpen} />}
+      {tab === 'videos' && <PostGrid posts={posts} onOpenLot={onOpen} toast={toast} />}
     </div>
   );
 }

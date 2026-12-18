@@ -27,7 +27,7 @@ function Form({ title, list, onClose, onSend, label, note }) {
 
 export function ReportSheet({ kind, id, onClose, toast }) {
   const r = useReasons();
-  const name = { listing: 'this listing', show: 'this show', user: 'this account' }[kind];
+  const name = { listing: 'this listing', show: 'this show', user: 'this account', post: 'this post', comment: 'this comment', message: 'this message' }[kind];
   return <Form title={`Report ${name}`} list={r?.reasons} onClose={onClose} label="Send report" note="Our team reviews every report."
     onSend={async (reason, details) => { try { await api.post('/api/reports', { kind, id, reason, details }); toast('Thanks. We’ll review it.'); } catch (e) { toast(e.message); throw e; } }} />;
 }

@@ -361,33 +361,56 @@ export async function resolveDispute(adminId, id, action, note) {
 
 // ---------- reports (any user can report a listing, show or person) ----------
 export const REPORT_REASONS = ['Counterfeit or fake', 'Scam or fraud', 'Prohibited item', 'Harassment or abuse', 'Inappropriate content', 'Other'];
+const KINDS = ['listing', 'show', 'user', 'post', 'comment', 'message'];
 export async function fileReport(userId, kind, targetId, reason, details) {
-  if (!['listing', 'show', 'user'].includes(kind)) throw new HttpError(400, 'Unknown report type');
+  if (!KINDS.includes(kind)) throw new HttpError(400, 'Unknown report type');
   if (!REPORT_REASONS.includes(reason)) throw new HttpError(400, 'Pick a reason');
-  const table = { listing: 'auctions', show: 'shows', user: 'users' }[kind];
-  if (!(await db.get(`SELECT id FROM ${table} WHERE id = ?`, targetId))) throw new HttpError(404, 'That item no longer exists');
+  let evidence = null, owner = null;
+  if (kind === 'post') {
+    const x = await db.get('SELECT user_id, caption, media_type FROM posts WHERE id = ? AND removed = 0', targetId);
+    if (!x) throw new HttpError(404, 'That post no longer exists');
+    owner = x.user_id; evidence = x.caption || `(${x.media_type || 'media'} post)`;
+  } else if (kind === 'comment') {
+    const x = await db.get('SELECT user_id, text FROM post_comments WHERE id = ? AND removed = 0', targetId);
+    if (!x) throw new HttpError(404, 'That comment no longer exists');
+    owner = x.user_id; evidence = x.text;
+  } else if (kind === 'message') {
+    const x = await db.get('SELECT from_id, to_id, text FROM messages WHERE id = ?', targetId);
+    if (!x || x.to_id !== userId) throw new HttpError(404, 'You can only report messages sent to you');
+    owner = x.from_id; evidence = x.text;
+  } else {
+    const table = { listing: 'auctions', show: 'shows', user: 'users' }[kind];
+    if (!(await db.get(`SELECT id FROM ${table} WHERE id = ?`, targetId))) throw new HttpError(404, 'That item no longer exists');
+  }
   if (kind === 'user' && targetId === userId) throw new HttpError(400, 'You can’t report yourself');
+  if (owner === userId) throw new HttpError(400, 'You can’t report your own ' + kind);
   if (await db.get("SELECT id FROM reports WHERE reporter_id = ? AND kind = ? AND target_id = ? AND status = 'open'", userId, kind, targetId)) throw new HttpError(409, 'You already reported this. We’re reviewing it.');
-  return { id: await db.insert('INSERT INTO reports (reporter_id, kind, target_id, reason, details, status, created_at) VALUES (?,?,?,?,?,?,?)', userId, kind, targetId, reason, clean(details, 600), 'open', Date.now()) };
+  return { id: await db.insert('INSERT INTO reports (reporter_id, kind, target_id, reason, details, status, created_at, evidence, owner_id) VALUES (?,?,?,?,?,?,?,?,?)', userId, kind, targetId, reason, clean(details, 600), 'open', Date.now(), evidence && evidence.slice(0, 600), owner) };
 }
-async function targetLabel(kind, id) {
+async function targetLabel(kind, id, evidence) {
+  if (kind === 'post' || kind === 'comment' || kind === 'message') {
+    const live = kind === 'post' ? await db.get('SELECT removed FROM posts WHERE id = ?', id)
+      : kind === 'comment' ? await db.get('SELECT removed FROM post_comments WHERE id = ?', id) : await db.get('SELECT 0 AS removed FROM messages WHERE id = ?', id);
+    const t = (evidence || '').replace(/\s+/g, ' ');
+    return { label: t.length > 80 ? t.slice(0, 80) + '…' : t || '(no text)', gone: !live || !!n(live.removed) };
+  }
   const r = kind === 'listing' ? await db.get('SELECT title AS label, removed FROM auctions WHERE id = ?', id)
     : kind === 'show' ? await db.get('SELECT title AS label FROM shows WHERE id = ?', id)
       : await db.get('SELECT username AS label FROM users WHERE id = ?', id);
   return r ? { label: kind === 'user' ? '@' + r.label : r.label, gone: !!n(r.removed) } : { label: '(deleted)', gone: true };
 }
-export const REPORT_OWNER = "(CASE r.kind WHEN 'user' THEN r.target_id WHEN 'listing' THEN (SELECT x.seller_id FROM auctions x WHERE x.id = r.target_id) ELSE (SELECT x.user_id FROM shows x WHERE x.id = r.target_id) END)";
+export const REPORT_OWNER = "(CASE r.kind WHEN 'user' THEN r.target_id WHEN 'listing' THEN (SELECT x.seller_id FROM auctions x WHERE x.id = r.target_id) WHEN 'show' THEN (SELECT x.user_id FROM shows x WHERE x.id = r.target_id) ELSE r.owner_id END)";
 export async function adminReports(q) {
   const p = pg(q);
   const w = ['(lower(r.reason) LIKE ? OR lower(u.username) LIKE ?)'], a = [like(q.q), like(q.q)];
   if (['open', 'actioned', 'dismissed'].includes(q.status)) { w.push('r.status = ?'); a.push(q.status); }
-  if (['listing', 'show', 'user'].includes(q.kind)) { w.push('r.kind = ?'); a.push(q.kind); }
+  if (KINDS.includes(q.kind)) { w.push('r.kind = ?'); a.push(q.kind); }
   if (n(q.uid)) { w.push(`${REPORT_OWNER} = ?`); a.push(n(q.uid)); } // only reports about this account (the account itself, its listings, its shows)
   const F = 'FROM reports r JOIN users u ON u.id = r.reporter_id';
   const total = n((await db.get(`SELECT COUNT(*) AS c ${F} WHERE ${w.join(' AND ')}`, ...a))?.c);
-  const rows = await db.all(`SELECT r.id, r.kind, r.target_id AS "targetId", r.reason, r.details, r.status, r.note, r.created_at AS "at", u.username AS reporter ${F} WHERE ${w.join(' AND ')} ORDER BY (r.status = 'open') DESC, r.id DESC LIMIT ? OFFSET ?`, ...a, p.per, p.off);
+  const rows = await db.all(`SELECT r.id, r.kind, r.target_id AS "targetId", r.reason, r.details, r.evidence, r.status, r.note, r.created_at AS "at", u.username AS reporter ${F} WHERE ${w.join(' AND ')} ORDER BY (r.status = 'open') DESC, r.id DESC LIMIT ? OFFSET ?`, ...a, p.per, p.off);
   const out = [];
-  for (const r of rows) out.push({ ...r, at: n(r.at), target: await targetLabel(r.kind, r.targetId) });
+  for (const r of rows) out.push({ ...r, at: n(r.at), target: await targetLabel(r.kind, r.targetId, r.evidence) });
   const counts = { all: 0 };
   for (const r of await db.all('SELECT status, COUNT(*) AS c FROM reports GROUP BY status')) { counts[r.status] = n(r.c); counts.all += n(r.c); }
   return { ...paged(out, total, p), counts };
@@ -402,11 +425,18 @@ export async function resolveReport(adminId, id, action, note, helpers) {
   if (action === 'takedown') {
     if (r.kind === 'listing') { await helpers.removeAuction(adminId, r.target_id); result.closed = [r.target_id]; }
     else if (r.kind === 'show') { const x = await helpers.takedownShow(adminId, r.target_id); result.closed = x.closed; result.showId = r.target_id; }
-    else throw new HttpError(400, 'Take down works on listings and shows. Suspend the user instead.');
+    else if (r.kind === 'post' || r.kind === 'comment') {
+      const table = r.kind === 'post' ? 'posts' : 'post_comments';
+      const x = await db.get(`SELECT user_id FROM ${table} WHERE id = ? AND removed = 0`, r.target_id);
+      if (!x) throw new HttpError(409, 'Already removed');
+      await db.run(`UPDATE ${table} SET removed = 1 WHERE id = ?`, r.target_id);
+      await notify(db, x.user_id, 'moderation', `Your ${r.kind} was removed because it broke our community rules.`);
+    } else throw new HttpError(400, 'Messages can’t be taken down. Suspend the sender instead.');
   } else if (action === 'suspend') {
     let uid = r.target_id;
     if (r.kind === 'listing') uid = (await db.get('SELECT seller_id AS u FROM auctions WHERE id = ?', r.target_id))?.u;
     if (r.kind === 'show') uid = (await db.get('SELECT user_id AS u FROM shows WHERE id = ?', r.target_id))?.u;
+    if (['post', 'comment', 'message'].includes(r.kind)) uid = r.owner_id;
     if (!uid) throw new HttpError(404, 'The account no longer exists');
     const x = await helpers.setSuspended(adminId, uid, true);
     result = { ok: true, closed: x.closed, suspended: uid };

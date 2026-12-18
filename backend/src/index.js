@@ -697,7 +697,7 @@ app.post('/api/posts', auth, rateLimit('post', 20, 600_000, (r) => r.user.id), h
 
 app.delete('/api/posts/:id', auth, h((req) => deletePost(req.user.id, toId(req.params.id))));
 app.post('/api/posts/:id/like', auth, h((req) => toggleLike(req.user.id, toId(req.params.id))));
-app.get('/api/posts/:id/comments', auth, h(async (req) => ({ comments: await listComments(toId(req.params.id)) })));
+app.get('/api/posts/:id/comments', auth, h(async (req) => ({ comments: await listComments(toId(req.params.id), req.user.id) })));
 app.post('/api/posts/:id/comments', auth, rateLimit('comment', 60, 600_000, (r) => r.user.id), h(async (req) => ({ comment: await addComment(req.user.id, toId(req.params.id), req.body?.text) })));
 app.post('/api/users/:id/follow', auth, h((req) => toggleFollow(req.user.id, toId(req.params.id))));
 app.get('/api/users/:id', auth, h(async (req) => {

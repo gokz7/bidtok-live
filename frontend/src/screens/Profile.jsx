@@ -82,7 +82,7 @@ export default function Profile({ user, onNav, onOpen, toast }) {
       )}
 
       <div className="sec-title" style={{ marginTop: 18 }}>My videos <span className="mini">{posts ? posts.length : ''}</span></div>
-      <PostGrid posts={posts} onOpenLot={onOpen} />
+      <PostGrid posts={posts} onOpenLot={onOpen} toast={toast} />
       {rev && rev.count > 0 && (
         <>
           <div className="sec-title">Your seller rating</div>

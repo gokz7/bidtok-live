@@ -5,7 +5,7 @@ import { HttpError, paddle } from './auctions.js';
 const SELECT = `
   SELECT p.*, u.username,
     (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes,
-    (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) AS comments,
+    (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id AND c.removed = 0) AS comments,
     EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked,
     EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = p.user_id) AS following,
     a.status AS a_status, a.kind AS a_kind, a.title AS a_title, a.emoji AS a_emoji, a.current_bid AS a_bid, a.image_url AS a_image
@@ -26,20 +26,20 @@ function shape(r, me) {
 
 export async function feed(me, followingOnly) {
   const where = followingOnly
-    ? ' WHERE p.user_id IN (SELECT following_id FROM follows WHERE follower_id = ?) OR p.user_id = ?'
-    : '';
+    ? ' WHERE p.removed = 0 AND (p.user_id IN (SELECT following_id FROM follows WHERE follower_id = ?) OR p.user_id = ?)'
+    : ' WHERE p.removed = 0';
   const params = followingOnly ? [me, me, me, me] : [me, me];
   const rows = await db.all(SELECT + where + ' ORDER BY p.id DESC LIMIT 40', ...params);
   return rows.map((r) => shape(r, me));
 }
 
 export async function userPosts(userId, me) {
-  const rows = await db.all(SELECT + ' WHERE p.user_id = ? ORDER BY p.id DESC LIMIT 60', me, me, userId);
+  const rows = await db.all(SELECT + ' WHERE p.removed = 0 AND p.user_id = ? ORDER BY p.id DESC LIMIT 60', me, me, userId);
   return rows.map((r) => shape(r, me));
 }
 
 export async function getPost(id, me) {
-  const r = await db.get(SELECT + ' WHERE p.id = ?', me, me, id);
+  const r = await db.get(SELECT + ' WHERE p.removed = 0 AND p.id = ?', me, me, id);
   return r ? shape(r, me) : null;
 }
 
@@ -62,7 +62,7 @@ export async function createPost(me, { caption, mediaUrl, mediaType, auctionId }
 }
 
 export async function toggleLike(me, postId) {
-  if (!(await db.get('SELECT 1 AS x FROM posts WHERE id = ?', postId))) throw new HttpError(404, 'Post not found');
+  if (!(await db.get('SELECT 1 AS x FROM posts WHERE id = ? AND removed = 0', postId))) throw new HttpError(404, 'Post not found');
   const had = await db.get('SELECT 1 AS x FROM post_likes WHERE post_id = ? AND user_id = ?', postId, me);
   if (had) await db.run('DELETE FROM post_likes WHERE post_id = ? AND user_id = ?', postId, me);
   else await db.run('INSERT INTO post_likes (post_id, user_id) VALUES (?,?) ON CONFLICT DO NOTHING', postId, me);
@@ -70,17 +70,17 @@ export async function toggleLike(me, postId) {
   return { liked: !had, count };
 }
 
-export const listComments = (postId) =>
+export const listComments = (postId, me) =>
   db.all(
-    `SELECT c.id, c.text, c.created_at AS "at", c.user_id AS "userId", u.username
-     FROM post_comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ? ORDER BY c.id ASC LIMIT 100`,
-    postId
+    `SELECT c.id, c.text, c.created_at AS "at", c.user_id AS "userId", (c.user_id = ?) AS mine, u.username
+     FROM post_comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ? AND c.removed = 0 ORDER BY c.id ASC LIMIT 100`,
+    me, postId
   );
 
 export async function addComment(me, postId, text) {
   text = String(text || '').trim().slice(0, 200);
   if (!text) throw new HttpError(400, 'Write a comment first');
-  if (!(await db.get('SELECT 1 AS x FROM posts WHERE id = ?', postId))) throw new HttpError(404, 'Post not found');
+  if (!(await db.get('SELECT 1 AS x FROM posts WHERE id = ? AND removed = 0', postId))) throw new HttpError(404, 'Post not found');
   const at = Date.now();
   const id = await db.insert('INSERT INTO post_comments (post_id, user_id, text, created_at) VALUES (?,?,?,?)', postId, me, text, at);
   const u = await db.get('SELECT username FROM users WHERE id = ?', me);
@@ -105,7 +105,7 @@ export async function toggleFollow(me, targetId) {
 export async function profileStats(userId) {
   const n = async (sql) => (await db.get(sql, userId)).n;
   return {
-    posts: await n('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?'),
+    posts: await n('SELECT COUNT(*) AS n FROM posts WHERE user_id = ? AND removed = 0'),
     followers: await n('SELECT COUNT(*) AS n FROM follows WHERE following_id = ?'),
     following: await n('SELECT COUNT(*) AS n FROM follows WHERE follower_id = ?'),
   };

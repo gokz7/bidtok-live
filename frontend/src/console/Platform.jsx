@@ -115,7 +115,7 @@ export function Disputes() {
       </Card>
       {view && <Resolve title={`Dispute D-${String(view.id).padStart(3, '0')}`} d={view} endpoint={`/api/admin/c/disputes/${view.id}/resolve`} onClose={() => setView(null)} onDone={L.reload}
         actions={[['reject', 'Reject claim'], ['refund', `Refund ${fmt(view.amount)}`, 'pri']]}>
-        <dl className="cx-kv"><dt>Order</dt><dd>{oid(view.orderId)} · {view.title} <button className="cx-btn sm" onClick={() => { setView(null); go('orders'); }}>Go to orders</button></dd><dt>Buyer</dt><dd>@{view.buyer}</dd><dt>Seller</dt><dd>@{view.seller}</dd><dt>Amount</dt><dd>{fmt(view.amount)}</dd><dt>Reason</dt><dd>{view.reason}</dd><dt>Details</dt><dd>{view.details || '—'}</dd><dt>Opened</dt><dd>{dt(view.at)}</dd></dl>
+        <dl className="cx-kv"><dt>Order</dt><dd>{oid(view.orderId)} · {view.title} <button className="cx-btn sm" onClick={() => { setView(null); go('orders'); }}>Go to orders</button></dd><dt>Buyer</dt><dd>@{view.buyer}</dd><dt>Seller</dt><dd>@{view.seller}</dd><dt>Amount</dt><dd>{fmt(view.amount)}</dd><dt>Reason</dt><dd>{view.reason}</dd><dt>Details</dt><dd>{view.details || '—'}</dd>{view.evidence && <><dt>Saved text</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{view.evidence}</dd></>}<dt>Opened</dt><dd>{dt(view.at)}</dd></dl>
       </Resolve>}
     </Page>
   );
@@ -129,12 +129,12 @@ export function Reports() {
   const A = useList('/api/admin/c/flagged-accounts');
   const [view, setView] = useState(null), [who, setWho] = useState(null), [ask, setAsk] = useState(null);
   const d = L.data, c = d?.counts || {};
-  const kindLabel = { listing: 'Listing', show: 'Show', user: 'Account' };
+  const kindLabel = { listing: 'Listing', show: 'Show', user: 'Account', post: 'Post', comment: 'Comment', message: 'Message' };
   const show = (a) => { setWho(a); L.set({ uid: a.userId, status: '' }); setTab('cases'); };
   const clear = () => { setWho(null); L.set({ uid: '', status: 'open' }); };
   const sus = async (a) => { try { await api.post(`/api/admin/users/${a.userId}/suspend`, { on: !a.suspended }); toast(a.suspended ? 'Account reinstated' : 'Account suspended'); A.reload(); } catch (e) { toast(e.message); throw e; } };
   return (
-    <Page title="Reported Cases" sub="Reports from users about listings, shows and accounts">
+    <Page title="Reported Cases" sub="Reports from users about listings, shows, accounts, posts, comments and messages">
       <Tabs value={tab} onChange={setTab} items={[['cases', 'Cases'], ['accounts', 'Flagged accounts', A.data?.rows?.filter((x) => x.open).length || 0]]} />
       {tab === 'accounts' ? <Card title="Flagged accounts" sub="Accounts that were reported, directly or through their listings and shows. Repeat targets and more distinct reporters come first.">
         <div className="cx-bar"><SearchBox placeholder="Search by username..." value={A.f.q} onChange={(q) => A.set({ q })} /></div>
@@ -148,7 +148,7 @@ export function Reports() {
       </Card> : <Card>
         {who && <div className="cx-bar"><Badge tone="pink">Showing reports about @{who.username}</Badge><Btn sm onClick={clear}>Clear</Btn></div>}
         <Tabs value={L.f.status || ''} onChange={(status) => L.set({ status })} items={[['open', 'Open', c.open || 0], ['actioned', 'Action taken', c.actioned || 0], ['dismissed', 'Dismissed', c.dismissed || 0], ['', 'All', c.all || 0]]} />
-        <div className="cx-bar"><SearchBox placeholder="Search by reporter or reason..." value={L.f.q} onChange={(q) => L.set({ q })} /><Select label="Type" value={L.f.kind} onChange={(kind) => L.set({ kind })} options={[['', 'All types'], ['listing', 'Listings'], ['show', 'Shows'], ['user', 'Accounts']]} /></div>
+        <div className="cx-bar"><SearchBox placeholder="Search by reporter or reason..." value={L.f.q} onChange={(q) => L.set({ q })} /><Select label="Type" value={L.f.kind} onChange={(kind) => L.set({ kind })} options={[['', 'All types'], ['listing', 'Listings'], ['show', 'Shows'], ['user', 'Accounts'], ['post', 'Posts'], ['comment', 'Comments'], ['message', 'Messages']]} /></div>
         <Table busy={L.busy} rows={d?.rows} onRow={setView} empty={<div className="cx-empty"><b>No reports</b>Users can report from a room (flag button) or a seller’s page.</div>} cols={[
           { h: 'Report', r: (x) => <b>R-{String(x.id).padStart(3, '0')}</b> }, { h: 'Type', r: (x) => <Badge tone="pink">{kindLabel[x.kind]}</Badge> },
           { h: 'Reported', r: (x) => <div style={{ fontWeight: 600, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.target.label}</div> },
@@ -159,8 +159,8 @@ export function Reports() {
       </Card>}
       {ask && <ConfirmModal title={ask.suspended ? 'Reinstate account?' : 'Suspend account?'} text={ask.suspended ? `@${ask.username} can sign in again.` : `@${ask.username} is signed out everywhere and their live lots end.`} ok={ask.suspended ? 'Reinstate' : 'Suspend'} danger={!ask.suspended} onYes={() => sus(ask)} onClose={() => setAsk(null)} />}
       {view && <Resolve title={`Report R-${String(view.id).padStart(3, '0')}`} d={view} endpoint={`/api/admin/c/reports/${view.id}/resolve`} onClose={() => setView(null)} onDone={L.reload}
-        actions={[['dismiss', 'Dismiss'], view.kind !== 'user' && ['takedown', view.kind === 'show' ? 'Take down show' : 'Take down listing', 'bad'], ['suspend', view.kind === 'user' ? 'Suspend account' : 'Suspend the owner', 'bad']].filter(Boolean)}>
-        <dl className="cx-kv"><dt>Type</dt><dd>{kindLabel[view.kind]}</dd><dt>Reported</dt><dd>{view.target.label}{view.target.gone ? ' (already removed)' : ''}</dd><dt>Reason</dt><dd>{view.reason}</dd><dt>Details</dt><dd>{view.details || '—'}</dd><dt>Reported by</dt><dd>@{view.reporter}</dd><dt>Date</dt><dd>{dt(view.at)}</dd></dl>
+        actions={[['dismiss', 'Dismiss'], view.kind !== 'user' && view.kind !== 'message' && !view.target.gone && ['takedown', { show: 'Take down show', post: 'Remove post', comment: 'Remove comment' }[view.kind] || 'Take down listing', 'bad'], ['suspend', view.kind === 'user' ? 'Suspend account' : view.kind === 'message' ? 'Suspend the sender' : 'Suspend the owner', 'bad']].filter(Boolean)}>
+        <dl className="cx-kv"><dt>Type</dt><dd>{kindLabel[view.kind]}</dd><dt>Reported</dt><dd>{view.target.label}{view.target.gone ? ' (already removed)' : ''}</dd><dt>Reason</dt><dd>{view.reason}</dd><dt>Details</dt><dd>{view.details || '—'}</dd>{view.evidence && <><dt>Saved text</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{view.evidence}</dd></>}<dt>Reported by</dt><dd>@{view.reporter}</dd><dt>Date</dt><dd>{dt(view.at)}</dd></dl>
       </Resolve>}
     </Page>
   );

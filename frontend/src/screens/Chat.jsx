@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Send, MessageCircle } from 'lucide-react';
+import { Send, MessageCircle, Flag } from 'lucide-react';
 import { api, getSocket } from '../api.js';
 import { PageHead } from '../ui.jsx';
 import { useShop } from '../store.jsx';
+import { ReportSheet } from '../Moderation.jsx';
 
 const hm = (ms) => new Date(ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 
 export default function Chat({ me, peerId, peerName, onBack, toast }) {
   const { setDmUnread } = useShop();
   const [msgs, setMsgs] = useState(null);
+  const [rep, setRep] = useState(null);
   const [name, setName] = useState(peerName || '');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -39,13 +41,14 @@ export default function Chat({ me, peerId, peerName, onBack, toast }) {
       <div className="chat-list">
         {!msgs && <div className="sk" style={{ height: 40, width: '60%' }} />}
         {msgs && msgs.length === 0 && <div className="empty"><span className="ei"><MessageCircle size={32} /></span><b>Say hello</b><p>Ask about sizes, shipping or availability.</p></div>}
-        {(msgs || []).map((m) => <div key={m.id} className={'bub ' + (m.fromId === me ? 'me' : 'them')}>{m.text}<span className="t">{hm(m.at)}</span></div>)}
+        {(msgs || []).map((m) => <div key={m.id} className={'bub ' + (m.fromId === me ? 'me' : 'them')}>{m.text}<span className="t">{hm(m.at)}{m.fromId !== me && <button type="button" aria-label="Report message" onClick={() => setRep(m.id)} style={{ background: 'none', border: 0, color: 'inherit', padding: '0 0 0 8px', cursor: 'pointer', verticalAlign: 'middle' }}><Flag size={11} /> Report</button>}</span></div>)}
         <div ref={end} />
       </div>
       <form className="chat-bar" onSubmit={send}>
         <input className="input" placeholder="Message..." value={text} maxLength={500} onChange={(e) => setText(e.target.value)} aria-label="Message" />
         <button className="icon-btn" disabled={!text.trim() || busy} aria-label="Send"><Send size={18} /></button>
       </form>
+      {rep && <ReportSheet kind="message" id={rep} toast={toast} onClose={() => setRep(null)} />}
     </div>
   );
 }

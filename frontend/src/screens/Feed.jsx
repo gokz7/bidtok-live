@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Heart, MessageCircle, Send, Trash2, Share2, Search, ShoppingCart } from 'lucide-react';
+import { Heart, MessageCircle, Send, Trash2, Share2, Search, ShoppingCart, Flag } from 'lucide-react';
 import { api, mediaUrl, uploadMedia } from '../api.js';
 import { money, ago, shareLot, Sheet } from '../ui.jsx';
 import MediaPicker from '../Media.jsx';
+import { ReportSheet } from '../Moderation.jsx';
 
 export function Composer({ user, toast, onPosted, onClose }) {
   const [caption, setCaption] = useState('');
@@ -50,6 +51,7 @@ export function Composer({ user, toast, onPosted, onClose }) {
 function PostCard({ post, onChange, onDelete, onOpenRoom, toast }) {
   const [open, setOpen] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
+  const [rep, setRep] = useState(null); // { kind, id } being reported
   const [comments, setComments] = useState(null);
   const [text, setText] = useState('');
   const [burst, setBurst] = useState(0);
@@ -120,6 +122,7 @@ function PostCard({ post, onChange, onDelete, onOpenRoom, toast }) {
         <button onClick={(e) => { e.stopPropagation(); like(); }} aria-label="Like" className={post.liked ? 'liked' : ''}><Heart size={32} fill={post.liked ? 'currentColor' : 'none'} /><span className="num">{post.likes}</span></button>
         <button onClick={(e) => { e.stopPropagation(); toggleComments(); }} aria-label="Comments"><MessageCircle size={32} /><span className="num">{post.comments}</span></button>
         <button onClick={(e) => { e.stopPropagation(); shareLot(post.auction || { title: post.caption || 'ShopOn post' }, toast); }} aria-label="Share"><Share2 size={30} /><span>Share</span></button>
+        {!post.isMine && <button onClick={(e) => { e.stopPropagation(); setRep({ kind: 'post', id: post.id }); }} aria-label="Report post"><Flag size={26} /><span>Report</span></button>}
         {post.isMine && <button onClick={(e) => { e.stopPropagation(); remove(); }} aria-label="Delete post"><Trash2 size={28} /><span>{confirmDel ? 'Tap again' : 'Delete'}</span></button>}
       </div>
 
@@ -144,11 +147,12 @@ function PostCard({ post, onChange, onDelete, onOpenRoom, toast }) {
         </form>}>
         <div style={{ display: 'grid', gap: 10, fontSize: 14 }}>
           {!comments && <div className="muted">Loading...</div>}
-          {(comments || []).map((c) => <div key={c.id}><b>@{c.username}</b> {c.text}</div>)}
+          {(comments || []).map((c) => <div key={c.id} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><span style={{ flex: 1 }}><b>@{c.username}</b> {c.text}</span>{!c.mine && <button className="icon-btn" style={{ width: 28, height: 28, minWidth: 28 }} aria-label="Report comment" onClick={() => setRep({ kind: 'comment', id: c.id })}><Flag size={14} /></button>}</div>)}
           {comments && comments.length === 0 && <div className="muted">No comments yet. Start the conversation.</div>}
         </div>
       </Sheet>
     )}
+    {rep && <ReportSheet kind={rep.kind} id={rep.id} toast={toast} onClose={() => setRep(null)} />}
     </>
   );
 }
