@@ -36,6 +36,7 @@ import { listProfiles, addProfile, saveListing, getListing, listListings, publis
 import { isAdminEmail, adminOnly, stats as adminStats, users as adminUsers, adminShows, adminListings, adminOrders, removeAuction, takedownShow, setSuspended, clearAll } from './admin.js';
 import * as cx from './console.js'
 import * as ct from './content.js';
+import * as ai from './ai.js';
 const CLOUD = process.env.CLOUDINARY_CLOUD_NAME || '';
 const CLOUD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || '';
 // Live video (LiveKit). Without these three variables the app still works, with the old simulated stage.
@@ -560,6 +561,10 @@ app.post('/api/auctions/:id/end', auth, rateLimit('endlot', 20, 60_000, (r) => r
   return r;
 }));
 app.delete('/api/auctions/:id', auth, h(async (req) => { sellerOnly(req); const id = toId(req.params.id); await removeOwnAuction(req.user.id, id); lotClosed(await getAuction(id)); lobbyUpdate(); return { ok: true }; }));
+// ---- AI host: seller sets it up on a fixed-price listing, everyone in the room can read it ----
+app.get('/api/auctions/:id/ai-host', auth, h(async (req) => { const r = await ai.getAiHost(toId(req.params.id), req.user.id); if (!r) throw new HttpError(404, 'No AI host here'); return r; }));
+app.put('/api/sell/ai-host/:id', auth, rateLimit('aih', 60, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return ai.saveAiHost(req.user.id, sid(req), req.body || {}); }));
+app.get('/api/ai-host/options', auth, h(async () => ({ langs: ai.LANGS, avatars: ai.AVATARS })));
 app.get('/api/shows', auth, h(async (req) => { sellerOnly(req); return listShows(req.user.id, String(req.query.tab || 'upcoming'), req.query.q); }));
 app.get('/api/shows/:id', auth, h(async (req) => { sellerOnly(req); return getShow(req.user.id, sid(req)); }));
 app.post('/api/shows', auth, rateLimit('shw', 60, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return saveShow(req.user.id, null, req.body || {}, media); }));
@@ -756,6 +761,8 @@ io.on('connection', (socket) => {
       const msg = await addChat(id, socket.data.user.id, text);
       io.to(room(id)).emit('chat', { auctionId: id, msg });
       ack?.({ ok: true });
+      const say = await ai.answerFor(id, socket.data.user.id, text); // the AI host answers from the seller's FAQ
+      if (say) io.to(room(id)).emit('ai_say', { auctionId: id, ...say });
     } catch {
       ack?.({ ok: false });
     }

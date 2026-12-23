@@ -339,6 +339,11 @@ ALTER TABLE reports ADD COLUMN IF NOT EXISTS evidence TEXT;
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS owner_id INTEGER;
 ALTER TABLE posts ADD COLUMN IF NOT EXISTS removed INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE post_comments ADD COLUMN IF NOT EXISTS removed INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS ai_hosts (
+  auction_id INTEGER PRIMARY KEY REFERENCES auctions(id), user_id INTEGER NOT NULL REFERENCES users(id),
+  avatar TEXT NOT NULL, primary_lang TEXT NOT NULL DEFAULT 'en', pitch TEXT NOT NULL DEFAULT '{}', faq TEXT NOT NULL DEFAULT '[]',
+  enabled INTEGER NOT NULL DEFAULT 1, updated_at BIGINT NOT NULL
+);
 `;
 
 // Create tables on startup (safe to run every time).
