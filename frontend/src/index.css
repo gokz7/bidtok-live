@@ -1113,3 +1113,6 @@ input[type='date'].input { color-scheme: dark; }
 .vc-act { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
 .pv-like { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--muted); padding: 4px 2px; }
 .pv-like.on { color: #f0267a; }
+.aih-pick { grid-template-columns: repeat(3, 1fr); }
+.aih-pick .aih-opt { padding: 6px 4px 8px; }
+.aih-face .human { transform-origin: 100px 180px; }

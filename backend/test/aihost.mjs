@@ -20,7 +20,7 @@ const good = {
   ],
 };
 
-r = await call('GET', '/api/ai-host/options', B1.t); check('options list six languages and avatars', Object.keys(r.data.langs).length === 6 && r.data.avatars.length === 6);
+r = await call('GET', '/api/ai-host/options', B1.t); check('options list six languages and twelve avatars', Object.keys(r.data.langs).length === 6 && r.data.avatars.length === 12 && r.data.avatars.includes('priya'));
 r = await call('PUT', `/api/sell/ai-host/${fx}`, B1.t, good); check('another user cannot set it up', r.status === 404 || r.status === 403, r.status);
 r = await call('PUT', `/api/sell/ai-host/${fx}`, S.t, { ...good, avatar: 'dragon' }); check('unknown avatar rejected', r.status === 400);
 r = await call('PUT', `/api/sell/ai-host/${fx}`, S.t, { ...good, pitch: {} }); check('empty pitch rejected', r.status === 400);

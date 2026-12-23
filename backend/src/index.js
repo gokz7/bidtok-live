@@ -35,6 +35,8 @@ import { CATEGORIES, CONDITIONS, SUGGESTED_TAGS } from './categories.js';
 import { listProfiles, addProfile, saveListing, getListing, listListings, publishListing, deleteListing, listingProblems, saveShow, getShow, scheduleShow, cancelShow, listShows, showProblems, showConsole, startShow, startLot, endLotNow, endShow, showLiveInfo, removeOwnAuction } from './sell.js';
 import { isAdminEmail, adminOnly, stats as adminStats, users as adminUsers, adminShows, adminListings, adminOrders, removeAuction, takedownShow, setSuspended, clearAll } from './admin.js';
 import * as cx from './console.js'
+import * as askme from './askme.js'
+import { geminiOn } from './gemini.js'
 import * as ct from './content.js';
 import * as ai from './ai.js';
 const CLOUD = process.env.CLOUDINARY_CLOUD_NAME || '';
@@ -489,6 +491,8 @@ app.post('/api/admin/c/orders/:id/refund', ...adm(async (req) => cx.adminRefund(
 app.get('/api/admin/c/shows', ...adm(async (req) => cx.adminShowList(pageQ(req))));
 app.get('/api/admin/c/shows/:id', ...adm(async (req) => cx.adminShowDetail(toId(req.params.id))));
 app.get('/api/admin/c/transactions', ...adm(async (req) => cx.adminTransactions(pageQ(req))));
+app.post('/api/admin/ask', auth, rateLimit('askme', 20, 60_000, (r) => r.user.id), h(async (req) => { adminOnly(req); return askme.ask(req.body?.question); }));
+app.get('/api/admin/ask/help', ...adm(async () => ({ reports: askme.askHelp(), aiOn: geminiOn() })));
 app.get('/api/admin/c/revenue', ...adm(async () => cx.adminRevenue()));
 app.get('/api/admin/c/shipments', ...adm(async (req) => cx.adminShipments(pageQ(req))));
 app.get('/api/admin/c/categories', ...adm(async (req) => ({ categories: await cx.adminCategories(req.query.q) })));
@@ -715,6 +719,7 @@ app.get('/api/posts/:id/ai-audio/:lang', auth, h(async (req, res) => {
   if (!wav) throw new HttpError(404, 'No audio');
   res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'private, max-age=86400' }).send(wav);
 }));
+app.post('/api/posts/:id/ai-audio', auth, rateLimit('aivoice', 6, 600_000, (r) => r.user.id), h((req) => ai.regenerateAudio(req.user.id, toId(req.params.id))));
 app.get('/api/posts/:id/ai-script', auth, h(async (req) => { const r = await ai.getAiScript(toId(req.params.id)); if (!r) throw new HttpError(404, 'Not an AI post'); return r; }));
 app.post('/api/users/:id/follow', auth, h((req) => toggleFollow(req.user.id, toId(req.params.id))));
 app.get('/api/users/:id', auth, h(async (req) => {

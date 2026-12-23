@@ -47,7 +47,7 @@ export default function VideoFeed({ onOpenLot, toast }) {
           </article>
         );
       })}
-      {open && <PostViewer post={open} onClose={() => { setOpen(null); load(); }} onOpenLot={onOpenLot} toast={toast} />}
+      {open && <PostViewer post={open} onClose={() => { setOpen(null); load(); }} onOpenLot={onOpenLot} toast={toast} onDeleted={(id) => setPosts((l) => (l || []).filter((x) => x.id !== id))} />}
     </div>
   );
 }

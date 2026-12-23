@@ -122,6 +122,8 @@ export async function deletePost(me, postId) {
     if (p.user_id !== me) throw new HttpError(403, 'You can only delete your own posts');
     await t.run('DELETE FROM post_likes WHERE post_id = ?', postId);
     await t.run('DELETE FROM post_comments WHERE post_id = ?', postId);
+    await t.run('DELETE FROM ai_audio WHERE post_id = ?', postId);
+    await t.run('DELETE FROM ai_scripts WHERE post_id = ?', postId);
     await t.run('DELETE FROM posts WHERE id = ?', postId);
   });
   return { ok: true };

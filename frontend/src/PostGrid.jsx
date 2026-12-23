@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Heart, Play, Film, Flag, Send } from 'lucide-react';
+import { Heart, Play, Film, Flag, Send, Trash2 } from 'lucide-react';
 import { api, mediaUrl } from './api.js';
 import AiHostStage, { AvatarFace, AVATARS, guessLang } from './AiHost.jsx';
 import { Sheet, Empty, ago, money } from './ui.jsx';
@@ -53,20 +53,47 @@ function PostComments({ post, toast, onAiReply }) {
 // an AI video post: the avatar plays the seller's script on this phone
 function AiPostPlayer({ post, say }) {
   const [ai, setAi] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
   useEffect(() => { api.get(`/api/posts/${post.id}/ai-script`).then(setAi).catch(() => setAi(false)); }, [post.id]);
   if (ai === false) return null;
-  return <div className="aipost">{ai ? <AiHostStage ai={ai} say={say} compact /> : <div className="sk" style={{ height: '100%' }} />}</div>;
+  const remake = async () => {
+    setBusy(true); setMsg('');
+    try {
+      const r = await api.post(`/api/posts/${post.id}/ai-audio`);
+      if (r.ok) { setAi((a) => ({ ...a, audio: r.audio })); setMsg('Recorded voice is ready.'); } else setMsg(r.reason || 'Could not make the voice.');
+    } catch (e) { setMsg(e.message); }
+    setBusy(false);
+  };
+  const rec = ai && ai.audio && ai.audio.length > 0;
+  return (
+    <>
+      <div className="aipost">{ai ? <AiHostStage ai={ai} say={say} compact /> : <div className="sk" style={{ height: '100%' }} />}</div>
+      {ai && (
+        <div className="mini" style={{ margin: '6px 0 0', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span>{rec ? 'Voice: recorded (Gemini)' : 'Voice: your phone\u2019s built-in voice'}</span>
+          {post.isMine && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={remake}>{busy ? 'Making voice\u2026' : rec ? 'Remake voice' : 'Make recorded voice'}</button>}
+        </div>
+      )}
+      {msg && <div className="mini" style={{ marginTop: 4, color: 'var(--muted)' }}>{msg}</div>}
+    </>
+  );
 }
 
 
 // the full post: avatar or media, like, comments (with the AI host's replies) and report
-export function PostViewer({ post, onClose, onOpenLot, toast }) {
+export function PostViewer({ post, onClose, onOpenLot, toast, onDeleted }) {
   const [say, setSay] = useState(null);
+  const [sure, setSure] = useState(false);
   const [rep, setRep] = useState(null);
   const [liked, setLiked] = useState(!!post.liked);
   const [likes, setLikes] = useState(post.likes);
   const like = async () => {
     try { const r = await api.post(`/api/posts/${post.id}/like`); setLiked(r.liked); setLikes(r.count); } catch (e) { toast?.(e.message); }
+  };
+  const del = async () => {
+    if (!sure) { setSure(true); setTimeout(() => setSure(false), 4000); return; }
+    try { await api.del(`/api/posts/${post.id}`); toast?.('Post deleted'); onDeleted?.(post.id); onClose(); } catch (e) { toast?.(e.message); }
   };
   return (
     <>
@@ -80,6 +107,7 @@ export function PostViewer({ post, onClose, onOpenLot, toast }) {
           <button type="button" className={'pv-like' + (liked ? ' on' : '')} onClick={like} aria-pressed={liked} aria-label="Like"><Heart size={16} fill={liked ? 'currentColor' : 'none'} /> {likes}</button>
           <span>{post.comments} comment{post.comments === 1 ? '' : 's'} · {ago(post.at)}</span>
         </div>
+        {post.isMine && <button type="button" className="del-btn" style={{ marginTop: 10, display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={del}><Trash2 size={14} /> {sure ? 'Tap again to delete for good' : 'Delete this post'}</button>}
         {!post.isMine && toast && <button type="button" className="del-btn" style={{ marginTop: 10, display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setRep(post.id)}><Flag size={14} /> Report this post</button>}
         <PostComments post={post} toast={toast} onAiReply={(c) => setSay({ text: c.text, lang: guessLang(c.text), n: Date.now() })} />
       </Sheet>
@@ -89,8 +117,10 @@ export function PostViewer({ post, onClose, onOpenLot, toast }) {
 }
 
 // 3-column grid of a user's posts, like a TikTok profile. Tap one to view it.
-export default function PostGrid({ posts, onOpenLot, toast }) {
+export default function PostGrid({ posts: all, onOpenLot, toast }) {
   const [open, setOpen] = useState(null);
+  const [gone, setGone] = useState([]);
+  const posts = all && all.filter((p) => !gone.includes(p.id));
   if (!posts) return <div className="pgrid">{[0, 1, 2].map((i) => <div key={i} className="sk" style={{ aspectRatio: '3 / 4' }} />)}</div>;
   if (posts.length === 0) return <Empty icon={Film} title="No videos yet" text="Posts and videos will show up here." />;
   return (
@@ -111,7 +141,7 @@ export default function PostGrid({ posts, onOpenLot, toast }) {
           );
         })}
       </div>
-      {open && <PostViewer post={open} onClose={() => setOpen(null)} onOpenLot={onOpenLot} toast={toast} />}
+      {open && <PostViewer post={open} onClose={() => setOpen(null)} onOpenLot={onOpenLot} toast={toast} onDeleted={(id) => setGone((g) => [...g, id])} />}
     </>
   );
 }

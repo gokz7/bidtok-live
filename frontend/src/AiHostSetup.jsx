@@ -6,7 +6,7 @@ import AiEditor from './AiEditor.jsx';
 // Seller form for a product's live-room AI host.
 export default function AiHostSetup({ auctionId, title, onClose, onSaved, toast }) {
   const [loaded, setLoaded] = useState(false);
-  const [v, setV] = useState({ avatar: 'nova', pitch: {}, faq: [], info: '' });
+  const [v, setV] = useState({ avatar: 'priya', pitch: {}, faq: [], info: '' });
   const [start, setStart] = useState('en');
   const [enabled, setEnabled] = useState(true);
   const [busy, setBusy] = useState(false);

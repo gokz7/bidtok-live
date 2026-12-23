@@ -62,4 +62,13 @@ check('clip is about one second of audio', Math.abs((abuf.length - 44) / 32000 -
 r = await call('GET', `/api/posts/${post.id}/ai-audio/ta`, B1.t); check('a language with no clip gives 404', r.status === 404 || r.data.audio === undefined, r.status);
 r = await call('GET', `/api/posts/${plain.id}/ai-audio/en`, B1.t); check('a normal post has no audio', r.status === 404, r.status);
 const noAuth = await fetch(`${BASE}/api/posts/${post.id}/ai-audio/${lang0}`); check('audio needs a login', noAuth.status === 401, noAuth.status);
+
+// ---- remake voice + delete cleanup
+r = await call('POST', `/api/posts/${post.id}/ai-audio`, B1.t); check('only the owner can remake the voice', r.status === 403, r.status);
+r = await call('POST', `/api/posts/${post.id}/ai-audio`, S.t); check('owner can remake the voice', r.status === 200 && r.data.ok === true && r.data.audio.length >= 1, JSON.stringify(r.data));
+r = await call('DELETE', `/api/posts/${post.id}`, B1.t); check('others cannot delete the post', r.status === 403, r.status);
+r = await call('DELETE', `/api/posts/${post.id}`, S.t); check('owner deletes the AI post', r.status === 200, r.status);
+r = await call('GET', `/api/posts/${post.id}/ai-script`, B1.t); check('script is gone after delete', r.status === 404, r.status);
+r = await fetch(`${BASE}/api/posts/${post.id}/ai-audio/en`, { headers: { Authorization: 'Bearer ' + B1.t } }); check('audio is gone after delete', r.status === 404, r.status);
+r = await call('POST', '/api/ai-posts', S.t, { avatar: 'arjun', caption: 'human avatar', script: { en: 'Namaste, this is a human style presenter.' } }); check('human-style avatar is accepted', r.status < 300, r.status);
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED'); process.exit(failed ? 1 : 0);

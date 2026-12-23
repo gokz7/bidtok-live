@@ -3,10 +3,10 @@
 import { db, tx } from './db.js';
 import { HttpError } from './auctions.js';
 import { scanChat } from './console.js';
-import { geminiReply, geminiSpeech } from './gemini.js';
+import { geminiOn, geminiReply, geminiSpeech, lastTtsError } from './gemini.js';
 
 export const LANGS = { en: 'English', hi: 'हिन्दी', ta: 'தமிழ்', te: 'తెలుగు', ml: 'മലയാളം', kn: 'ಕನ್ನಡ' };
-export const AVATARS = ['nova', 'kiko', 'sage', 'pixel', 'mira', 'bolt'];
+export const AVATARS = ['priya', 'arjun', 'meena', 'ravi', 'anita', 'kabir', 'nova', 'kiko', 'sage', 'pixel', 'mira', 'bolt'];
 const MAX_FAQ = 12, PITCH = 1200, ANS = 400, QUE = 160, KW = 200, INFO = 1500;
 
 const txt = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -183,6 +183,18 @@ export async function generateAudio(postId, avatar, script) {
     await db.run('INSERT INTO ai_audio (post_id, lang, wav, created_at) VALUES (?,?,?,?) ON CONFLICT (post_id, lang) DO UPDATE SET wav = EXCLUDED.wav', postId, lang, wav, Date.now());
   }
   await db.run('DELETE FROM ai_audio WHERE post_id NOT IN (SELECT post_id FROM ai_audio GROUP BY post_id ORDER BY MAX(created_at) DESC LIMIT ?)', AUDIO_KEEP);
+}
+
+// The owner can (re)make the voice for one of their posts; returns what happened so a failure is visible instead of silent.
+export async function regenerateAudio(userId, postId) {
+  const r = await db.get('SELECT s.avatar, s.script, p.user_id FROM ai_scripts s JOIN posts p ON p.id = s.post_id WHERE s.post_id = ? AND p.removed = 0', postId);
+  if (!r) throw new HttpError(404, 'Not an AI post');
+  if (r.user_id !== userId) throw new HttpError(403, 'Only the owner can do this');
+  if (!geminiOn()) return { ok: false, reason: 'GEMINI_API_KEY is not set on the server', audio: [] };
+  await db.run('DELETE FROM ai_audio WHERE post_id = ?', postId);
+  await generateAudio(postId, r.avatar, parse(r.script, {}));
+  const audio = (await db.all('SELECT lang FROM ai_audio WHERE post_id = ?', postId)).map((x) => x.lang);
+  return { ok: audio.length > 0, reason: audio.length ? '' : lastTtsError() || 'Gemini returned no audio', audio };
 }
 
 export async function getAiAudio(postId, lang) {

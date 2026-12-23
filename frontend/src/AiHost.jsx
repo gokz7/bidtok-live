@@ -109,6 +109,12 @@ function useSpeaker() {
 
 // ---------- six original avatars ----------
 export const AVATARS = [
+  { id: 'priya', name: 'Priya', human: true, bg: ['#ffe3ec', '#f59ab8'], body: '#8e1f3c' },
+  { id: 'arjun', name: 'Arjun', human: true, bg: ['#dbe9ff', '#7ea6e8'], body: '#2f5fb3' },
+  { id: 'meena', name: 'Meena', human: true, bg: ['#dcf5e3', '#74c98f'], body: '#1f7a45' },
+  { id: 'ravi', name: 'Ravi', human: true, bg: ['#ffe9cf', '#f2a65a'], body: '#e07a1f' },
+  { id: 'anita', name: 'Anita', human: true, bg: ['#e9e4ff', '#a59bea'], body: '#22305c' },
+  { id: 'kabir', name: 'Kabir', human: true, bg: ['#e4e9ee', '#9aa8b8'], body: '#4a5560' },
   { id: 'nova', name: 'Nova', bg: ['#ffd1e6', '#ff7ab5'], body: '#f0267a' },
   { id: 'kiko', name: 'Kiko', bg: ['#fff0b3', '#ffc94d'], body: '#ff9a3d' },
   { id: 'sage', name: 'Sage', bg: ['#d4f5dc', '#6ccf8b'], body: '#2fae62' },
@@ -118,6 +124,76 @@ export const AVATARS = [
 ];
 const ink = '#2b1b2e';
 const SKIN = { nova: '#fff4f9', kiko: '#ffd45e', sage: '#aef0c3', pixel: '#e8f1ff', mira: '#ffd7b8', bolt: '#ffe3cf' };
+
+
+// ---------- human-style presenters (illustrated people, not photos) ----------
+const HUMANS = {
+  priya: { skin: '#c98a5e', hair: '#1c1416', style: 'long', top: '#8e1f3c', deco: 'saree', bindi: true, ring: true },
+  arjun: { skin: '#b97a50', hair: '#17110f', style: 'short', top: '#2f5fb3', deco: 'collar', stubble: true },
+  meena: { skin: '#8d5a3b', hair: '#140e0d', style: 'bun', top: '#1f7a45', deco: 'saree', bindi: true, ring: true, flower: true },
+  ravi: { skin: '#a86c45', hair: '#15100e', style: 'short', top: '#e07a1f', deco: 'collar', mustache: true },
+  anita: { skin: '#e0ac82', hair: '#3a2418', style: 'side', top: '#22305c', deco: 'blazer', glasses: true },
+  kabir: { skin: '#e8b98f', hair: '#2a1d16', style: 'short', top: '#4a5560', deco: 'hoodie', beard: true },
+};
+const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); const f = (v) => Math.max(0, Math.min(255, Math.round(v * k))); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
+
+function humanArt(id, open, lift) {
+  const c = HUMANS[id];
+  const dark = shade(c.skin, 0.78);
+  const lipC = shade(c.skin, 0.62);
+  const hairBack = { long: 'M50 104 C44 50 74 36 100 36 C126 36 156 50 150 104 L156 196 L44 196 Z', bun: 'M52 100 C48 54 76 42 100 42 C124 42 152 54 148 100 Z', side: 'M50 104 C44 52 76 38 100 38 C126 38 156 52 150 104 L148 158 Q100 170 52 158 Z', short: '' }[c.style];
+  const hairFront = { long: 'M53 100 C50 56 78 44 100 44 C126 44 151 58 147 100 C140 74 122 62 100 62 C80 62 62 76 53 100 Z', bun: 'M54 98 C52 56 78 46 100 46 C124 46 148 56 146 98 C138 76 122 66 100 66 C78 66 62 76 54 98 Z', side: 'M53 102 C50 56 82 44 104 44 C132 46 150 62 147 102 C138 78 118 62 92 70 C74 76 62 86 53 102 Z', short: 'M54 98 C48 52 78 42 100 42 C124 42 152 52 146 98 C142 80 128 68 100 68 C72 68 58 80 54 98 Z' }[c.style];
+  const eye = (cx) => (
+    <g>
+      <path d={`M${cx - 10} 104 Q${cx} 96 ${cx + 10} 104 Q${cx} 111 ${cx - 10} 104 Z`} fill="#fff" stroke={shade(c.skin, 0.5)} strokeWidth="1.4" />
+      <circle cx={cx} cy="104" r="4.6" fill="#3a2418" /><circle cx={cx} cy="104" r="2.2" fill="#0d0807" /><circle cx={cx + 1.6} cy="102.4" r="1.3" fill="#fff" />
+      <path d={`M${cx - 11} 103 Q${cx} 94 ${cx + 11} 103`} fill="none" stroke="#1b1214" strokeWidth="2.4" strokeLinecap="round" />
+    </g>
+  );
+  const browY = 90 - lift * 0.9;
+  const w = 12 + open * 12, ry = 1.5 + open * 9;
+  return (
+    <>
+      {hairBack && <path d={hairBack} fill={c.hair} />}
+      {/* clothes */}
+      <path d="M18 240 C18 198 54 180 100 180 C146 180 182 198 182 240 Z" fill={c.top} />
+      {c.deco === 'saree' && <g><path d="M54 188 L150 240" stroke="#f2c14e" strokeWidth="9" /><path d="M54 188 L150 240" stroke={shade(c.top, 0.7)} strokeWidth="3" /></g>}
+      {c.deco === 'blazer' && <g><path d="M84 180 L100 224 L116 180 Z" fill="#f4f1ec" /><path d="M76 182 L100 232 L60 240 Z M124 182 L100 232 L140 240 Z" fill={shade(c.top, 0.8)} /></g>}
+      {c.deco === 'hoodie' && <g><path d="M70 184 Q100 214 130 184" fill="none" stroke={shade(c.top, 0.7)} strokeWidth="7" /><line x1="92" y1="206" x2="92" y2="226" stroke="#e8e8e8" strokeWidth="2.4" /><line x1="108" y1="206" x2="108" y2="226" stroke="#e8e8e8" strokeWidth="2.4" /></g>}
+      {c.deco === 'collar' && <path d="M82 182 L100 204 L118 182" fill="none" stroke={shade(c.top, 0.65)} strokeWidth="5" strokeLinejoin="round" />}
+      {/* neck */}
+      <path d="M86 150 L86 186 Q100 204 114 186 L114 150 Z" fill={dark} />
+      {c.deco === 'saree' && <path d="M80 182 Q100 208 120 182 L114 176 Q100 196 86 176 Z" fill={c.skin} />}
+      {/* ears + earrings */}
+      <ellipse cx="55" cy="112" rx="6" ry="10" fill={c.skin} /><ellipse cx="145" cy="112" rx="6" ry="10" fill={c.skin} />
+      {c.ring && <g fill="#f2c14e" stroke="#b8862b" strokeWidth="1"><circle cx="55" cy="126" r="3.6" /><circle cx="145" cy="126" r="3.6" /></g>}
+      {/* face */}
+      <ellipse cx="100" cy="108" rx="45" ry="54" fill={c.skin} />
+      <ellipse cx="100" cy="150" rx="30" ry="14" fill={shade(c.skin, 0.94)} opacity=".5" />
+      {c.beard && <path d="M56 116 C56 160 74 172 100 172 C126 172 144 160 144 116 C140 138 126 146 100 146 C74 146 60 138 56 116 Z" fill="#2a1d16" />}
+      {c.beard && <ellipse cx="100" cy="150" rx="17" ry="8" fill={shade(c.skin, 0.9)} />}
+      {c.stubble && <path d="M58 122 C60 158 78 168 100 168 C122 168 140 158 142 122 C136 142 122 150 100 150 C78 150 64 142 58 122 Z" fill="#17110f" opacity=".28" />}
+      {hairFront && <path d={hairFront} fill={c.hair} />}
+      {c.style === 'side' && <path d="M104 44 C130 46 150 62 147 102" fill="none" stroke={shade(c.hair, 1.6)} strokeWidth="2" opacity=".5" />}
+      {c.style === 'bun' && <g><circle cx="100" cy="34" r="15" fill={c.hair} />{c.flower && <g fill="#fff" stroke="#e8d9a0" strokeWidth="1"><circle cx="86" cy="52" r="4" /><circle cx="94" cy="49" r="4" /><circle cx="102" cy="48" r="4" /><circle cx="110" cy="49" r="4" /></g>}</g>}
+      {/* brows, eyes */}
+      <g stroke={c.hair} strokeWidth="3.4" strokeLinecap="round" fill="none" style={{ transform: `translateY(${-lift}px)`, transition: 'transform .1s' }}>
+        <path d={`M71 ${browY + 2} Q81 ${browY - 5} 91 ${browY}`} /><path d={`M109 ${browY} Q119 ${browY - 5} 129 ${browY + 2}`} />
+      </g>
+      <g className="aih-eyes">{eye(81)}{eye(119)}</g>
+      {c.glasses && <g fill="none" stroke="#1f1f28" strokeWidth="2.6"><rect x="64" y="92" width="34" height="25" rx="9" /><rect x="102" y="92" width="34" height="25" rx="9" /><path d="M98 102 L102 102" /><path d="M64 100 L56 98 M136 100 L144 98" /></g>}
+      {c.bindi && <circle cx="100" cy="84" r="3.2" fill="#c8102e" />}
+      {/* nose, cheeks */}
+      <path d="M100 108 Q95 128 96 132 Q100 135 104 132" fill="none" stroke={shade(c.skin, 0.66)} strokeWidth="2" strokeLinecap="round" />
+      <ellipse cx="68" cy="130" rx="9" ry="6" fill="#e0707a" opacity=".16" /><ellipse cx="132" cy="130" rx="9" ry="6" fill="#e0707a" opacity=".16" />
+      {c.mustache && <path d="M82 140 C88 132 98 136 100 140 C102 136 112 132 118 140 C112 146 104 143 100 144 C96 143 88 146 82 140 Z" fill="#15100e" />}
+      {/* mouth: closed smile, or open with teeth following the voice */}
+      {open < 0.14
+        ? <path d="M86 148 Q100 158 114 148" fill="none" stroke={lipC} strokeWidth="4" strokeLinecap="round" />
+        : <g><ellipse cx="100" cy={148 + ry * 0.5} rx={w} ry={ry} fill="#4a1620" />{open > 0.3 && <path d={`M${100 - w + 3} ${148 + 1} Q100 ${146} ${100 + w - 3} ${148 + 1} L${100 + w - 4} ${148 + 4} Q100 ${150} ${100 - w + 4} ${148 + 4} Z`} fill="#fff" />}{open > 0.55 && <ellipse cx="100" cy={148 + ry * 1.1} rx={w * 0.55} ry={ry * 0.4} fill="#c4566a" />}<path d={`M${100 - w - 1} 148 Q100 ${146 - open * 2} ${100 + w + 1} 148`} fill="none" stroke={lipC} strokeWidth="2.6" strokeLinecap="round" /></g>}
+    </>
+  );
+}
 
 // open: 0 closed .. 1 wide (follows the voice); wave: raise a hand to greet
 export function AvatarFace({ id = 'nova', open = 0, size = 160, wave = false }) {
@@ -145,7 +221,9 @@ export function AvatarFace({ id = 'nova', open = 0, size = 160, wave = false }) 
     return (<g><ellipse cx="100" cy={y + ry * 0.4} rx={rx} ry={ry} fill={ink} />{open > 0.5 && <ellipse cx="100" cy={y + ry * 0.95} rx={rx * 0.6} ry={ry * 0.42} fill="#e8587f" />}</g>);
   };
   let art;
-  if (id === 'nova') {
+  if (HUMANS[id]) {
+    art = humanArt(id, open, lift);
+  } else if (id === 'nova') {
     art = (<>
       <line x1="100" y1="34" x2="100" y2="54" stroke={ink} strokeWidth="5" /><circle cx="100" cy="30" r="9" fill="#f0267a" />
       <rect x="40" y="52" width="120" height="116" rx="34" fill={SKIN.nova} stroke={ink} strokeWidth="5" />
@@ -192,8 +270,8 @@ export function AvatarFace({ id = 'nova', open = 0, size = 160, wave = false }) 
   }
   return (
     <svg className="aih-face" viewBox="0 0 200 240" width={size} height={Math.round(size * 1.2)} role="img" aria-label="AI host avatar">
-      <path d="M26 240 C26 196 58 176 100 176 C142 176 174 196 174 240 Z" fill={info.body} stroke={ink} strokeWidth="5" />
-      <path d="M84 176 Q100 196 116 176" fill="none" stroke={ink} strokeWidth="4" strokeLinecap="round" />
+      {!HUMANS[id] && <path d="M26 240 C26 196 58 176 100 176 C142 176 174 196 174 240 Z" fill={info.body} stroke={ink} strokeWidth="5" />}
+      {!HUMANS[id] && <path d="M84 176 Q100 196 116 176" fill="none" stroke={ink} strokeWidth="4" strokeLinecap="round" />}
       {wave && (
         <g className="aih-wave">
           <path d="M166 214 C190 204 196 176 190 150" fill="none" stroke={ink} strokeWidth="14" strokeLinecap="round" />
@@ -201,7 +279,7 @@ export function AvatarFace({ id = 'nova', open = 0, size = 160, wave = false }) 
           <circle cx="190" cy="142" r="12" fill={SKIN[id] || '#ffd7b8'} stroke={ink} strokeWidth="4" />
         </g>
       )}
-      <g className="aih-head">{art}</g>
+      <g className={HUMANS[id] ? 'aih-head human' : 'aih-head'}>{art}</g>
     </svg>
   );
 }

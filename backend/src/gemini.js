@@ -55,8 +55,10 @@ export async function geminiReply({ info, question }) {
 }
 
 // ---------- speech: turns a script into a WAV clip with Gemini's speech model ----------
-const VOICES = { nova: 'Kore', kiko: 'Puck', sage: 'Charon', pixel: 'Zephyr', mira: 'Aoede', bolt: 'Fenrir' };
+const VOICES = { priya: 'Kore', arjun: 'Charon', meena: 'Aoede', ravi: 'Fenrir', anita: 'Leda', kabir: 'Puck', nova: 'Kore', kiko: 'Puck', sage: 'Charon', pixel: 'Zephyr', mira: 'Aoede', bolt: 'Fenrir' };
 let ttsCalls = [];
+let ttsErr = '';
+export const lastTtsError = () => ttsErr;
 const TTS_PER_MIN = Number(process.env.GEMINI_TTS_MAX_PER_MIN || 5);
 
 function wav(pcm, rate) { // 16-bit mono PCM -> WAV file
@@ -80,7 +82,7 @@ export async function geminiSpeech({ text, avatar }) {
   if (!geminiOn()) return null;
   const now = Date.now();
   ttsCalls = ttsCalls.filter((t) => now - t < 60_000);
-  if (ttsCalls.length >= TTS_PER_MIN) return null;
+  if (ttsCalls.length >= TTS_PER_MIN) { ttsErr = 'Too many voice requests this minute, try again shortly'; return null; }
   ttsCalls.push(now);
   const base = process.env.GEMINI_API_URL || 'https://generativelanguage.googleapis.com';
   const model = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts';
@@ -95,18 +97,58 @@ export async function geminiSpeech({ text, avatar }) {
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[avatar] || 'Kore' } } } },
       }),
     });
-    if (!res.ok) { console.warn('gemini tts failed', res.status); return null; }
+    if (!res.ok) {
+      console.warn('gemini tts failed', res.status, model);
+      ttsErr = res.status === 404 ? `Model "${model}" was not found. Set GEMINI_TTS_MODEL on Render to a speech model your key can use`
+        : res.status === 429 ? 'Free voice quota used up for now (resets at midnight Pacific time)'
+        : res.status === 400 || res.status === 403 ? `Google refused the request (${res.status}). Check the API key and that speech is allowed for it`
+        : `Google returned error ${res.status}`;
+      return null;
+    }
     const j = await res.json();
     const part = j?.candidates?.[0]?.content?.parts?.find((x) => x.inlineData?.data);
-    if (!part) return null;
+    if (!part) { ttsErr = 'Google answered without audio'; return null; }
     const rate = Number(/rate=(\d+)/.exec(part.inlineData.mimeType || '')?.[1]) || 24000;
     const pcm = Buffer.from(part.inlineData.data, 'base64');
     if (pcm.length < 2000) return null;
+    ttsErr = '';
     const r = down16k(pcm, rate);
     return wav(r.pcm, r.rate);
   } catch (e) {
     console.warn('gemini tts error', e.name);
+    ttsErr = e.name === 'AbortError' ? 'Google took too long to answer' : 'Could not reach Google';
     return null; // no quota, timeout, unknown model: the app keeps using the phone's own voice
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Generic structured call used by the admin "Ask Me!" page: returns the parsed JSON object, or null on any failure.
+export async function geminiJson({ system, user, schema, maxTokens = 400 }) {
+  if (!geminiOn()) return null;
+  const now = Date.now();
+  calls = calls.filter((t) => now - t < 60_000);
+  if (calls.length >= MAX_PER_MIN) return null;
+  calls.push(now);
+  const base = process.env.GEMINI_API_URL || 'https://generativelanguage.googleapis.com';
+  const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 12000);
+  try {
+    const res = await fetch(`${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST', signal: ctl.signal,
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text: user }] }],
+        generationConfig: { temperature: 0, maxOutputTokens: maxTokens, responseMimeType: 'application/json', responseSchema: schema },
+      }),
+    });
+    if (!res.ok) return null;
+    const j = await res.json();
+    return JSON.parse(j?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || 'null');
+  } catch {
+    return null;
   } finally {
     clearTimeout(timer);
   }

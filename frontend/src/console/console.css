@@ -111,3 +111,6 @@ textarea.cx-in { height: auto; padding: 10px 12px; width: 100%; resize: vertical
 .cx-bigav { width: 84px; height: 84px; border-radius: 50%; background: var(--soft); color: var(--a); display: grid; place-items: center; font-size: 28px; font-weight: 800; }
 .cx-err { background: var(--badb); color: var(--bad); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
 @media (max-width: 900px) { .cx-g2, .cx-g3 { grid-template-columns: 1fr; } }
+.cx-chip { border: 1px solid #f3b7cf; background: #fff0f6; color: #b0185a; border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+.cx-chip:hover:not(:disabled) { background: #ffe0ec; }
+.cx-chip:disabled { opacity: .5; cursor: default; }

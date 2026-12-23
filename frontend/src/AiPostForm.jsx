@@ -4,7 +4,7 @@ import AiEditor from './AiEditor.jsx';
 
 // "AI video post": the seller pastes a script, picks an avatar, and the avatar presents it on their profile.
 export default function AiPostForm({ lots, toast, onPosted }) {
-  const [v, setV] = useState({ avatar: 'nova', pitch: {}, faq: [], info: '' });
+  const [v, setV] = useState({ avatar: 'priya', pitch: {}, faq: [], info: '' });
   const [caption, setCaption] = useState('');
   const [lot, setLot] = useState('');
   const [busy, setBusy] = useState(false);

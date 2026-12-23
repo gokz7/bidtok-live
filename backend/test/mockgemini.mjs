@@ -15,6 +15,29 @@ http.createServer((req, res) => {
       return;
     }
     const prompt = j.contents?.[0]?.parts?.[0]?.text || '';
+    const sys = j.systemInstruction?.parts?.[0]?.text || '';
+    if (sys.startsWith('You route an admin')) { // Ask Me! step 1: which report?
+      const ql = prompt.toLowerCase(); let out;
+      if (ql.includes('brokenai')) { res.writeHead(500); res.end('oops'); return; }
+      if (ql.includes('weather')) out = { report: 'none', period: 'today', compare: false };
+      else if (ql.includes('compare')) out = { report: 'sales', period: 'this_month', compare: true };
+      else if (ql.includes('november')) out = { report: 'sales', period: 'specific_month', month: 11, compare: false };
+      else if (ql.includes('seller')) out = { report: 'top_sellers', period: 'all_time', compare: false };
+      else out = { report: 'sales', period: 'all_time', compare: false };
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] })); return;
+    }
+    if (sys.startsWith('You explain finished')) { // Ask Me! step 2: explain the numbers
+      const ql = prompt.split('\n\nDATA')[0].toLowerCase();
+      if (ql.includes('brokenai')) { res.writeHead(500); res.end('oops'); return; }
+      const data = JSON.parse(prompt.split('DATA (already calculated):\n')[1]);
+      let text;
+      if (ql.includes('invent')) text = 'Sales were \u20B91,23,456,789 which is a lot.'; // a number that is not in the data: must be rejected
+      else if (ql.includes('seller')) text = `Seller 1 led the table with ${data.table.rows[0][2]} in sales.`;
+      else text = `${data.figures[0].label} was ${data.figures[0].value}.`;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ text }) }] } }] })); return;
+    }
     const q = (prompt.split('BUYER COMMENT:')[1] || '').toLowerCase();
     let out;
     if (req.headers['x-goog-api-key'] !== 'test-key') { res.writeHead(403); res.end('{}'); return; }
