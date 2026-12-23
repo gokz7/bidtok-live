@@ -27,6 +27,7 @@ export function toId(v) {
 const SELECT = `
   SELECT a.*, s.username AS seller_name, h.username AS top_bidder,
          (SELECT COUNT(*) FROM bids b WHERE b.auction_id = a.id) AS bid_count,
+         EXISTS (SELECT 1 FROM ai_hosts x WHERE x.auction_id = a.id AND x.enabled = 1) AS ai_on,
          (SELECT AVG(r.rating) FROM reviews r WHERE r.seller_id = a.seller_id) AS seller_rating,
          (SELECT COUNT(*) FROM reviews r WHERE r.seller_id = a.seller_id) AS seller_reviews
   FROM auctions a

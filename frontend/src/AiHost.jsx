@@ -28,7 +28,8 @@ export function pickVoice(lang) {
   return vs.find((v) => norm(v) === tag.toLowerCase()) || vs.find((v) => norm(v).startsWith(lang)) || null;
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const sentences = (t) => (String(t).match(/[^.!?।\n]+[.!?।]*/g) || [t]).map((s) => s.trim()).filter(Boolean);
+const plain = (t) => String(t).replace(/[*_#`]+/g, '').replace(/(^|\s)[\u2022\u00B7\u25AA]\s*/g, '$1');
+export const sentences = (t) => (plain(t).match(/[^.!?।\n]+[.!?।]*/g) || [plain(t)]).map((s) => s.trim()).filter(Boolean);
 
 function useSpeaker() {
   const [speaking, setSpeaking] = useState(false);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Heart, Play, Film, Flag, Send, Trash2 } from 'lucide-react';
+import { Heart, Play, Film, Flag, Send, Trash2, ShoppingCart, Check } from 'lucide-react';
 import { api, mediaUrl } from './api.js';
+import { useShop } from './store.jsx';
 import AiHostStage, { AvatarFace, AVATARS, guessLang } from './AiHost.jsx';
 import { Sheet, Empty, ago, money } from './ui.jsx';
 import { ReportSheet } from './Moderation.jsx';
@@ -81,6 +82,32 @@ function AiPostPlayer({ post, say }) {
 }
 
 
+// The product a post links to: photo, price, short description, Add to cart and Buy. Shown inside the post so people can act without leaving it.
+function ProductStrip({ id, mine, onBuy, toast }) {
+  const [a, setA] = useState(null);
+  const { cart, toggle } = useShop();
+  useEffect(() => { api.get(`/api/auctions/${id}`).then((r) => setA(r.auction || r)).catch(() => setA(false)); }, [id]);
+  if (!a) return null;
+  const live = a.status === 'active', inCart = cart.has(a.id), fixed = a.kind === 'fixed';
+  const photo = mediaUrl(a.imageUrl);
+  return (
+    <div className="pstrip">
+      <div className="ps-img">{photo ? <img src={photo} alt="" /> : <span>{a.emoji}</span>}</div>
+      <div className="ps-body">
+        <b className="ps-title">{a.title}</b>
+        {a.subtitle && <span className="ps-sub">{a.subtitle}</span>}
+        <span className="ps-meta"><b className="num">{money(a.currentBid)}</b> · {a.category}{fixed && live ? ` · ${a.stock} in stock` : ''}{!live ? ' · Not available' : ''}</span>
+        {live && !mine && (
+          <div className="ps-act">
+            {a.buyNowPrice && <button type="button" className="btn btn-outline btn-sm" onClick={() => toggle('cart', a.id)}>{inCart ? <><Check size={15} /> In cart</> : <><ShoppingCart size={15} /> Add to cart</>}</button>}
+            <button type="button" className="btn btn-accent btn-sm" onClick={() => onBuy(a.id)}>{fixed ? 'Buy now' : 'View lot'}</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // the full post: avatar or media, like, comments (with the AI host's replies) and report
 export function PostViewer({ post, onClose, onOpenLot, toast, onDeleted }) {
   const [say, setSay] = useState(null);
@@ -102,6 +129,7 @@ export function PostViewer({ post, onClose, onOpenLot, toast, onDeleted }) {
         {post.mediaUrl && (post.mediaType === 'video'
           ? <video className="pview" src={mediaUrl(post.mediaUrl)} controls autoPlay muted loop playsInline />
           : <img className="pview" src={mediaUrl(post.mediaUrl)} alt="" />)}
+        {post.auction && <ProductStrip id={post.auction.id} mine={post.isMine} toast={toast} onBuy={(id) => { onClose(); onOpenLot(id); }} />}
         <p style={{ margin: '12px 0 4px', lineHeight: 1.4 }}>{post.caption}</p>
         <div className="mini" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <button type="button" className={'pv-like' + (liked ? ' on' : '')} onClick={like} aria-pressed={liked} aria-label="Like"><Heart size={16} fill={liked ? 'currentColor' : 'none'} /> {likes}</button>

@@ -17,7 +17,7 @@ function ShowCard({ a, left, onOpen }) {
       <div className="sh-host"><Avatar name={a.sellerName} /><b>{a.sellerName}</b></div>
       <div className="sh-media">
         {a.imageUrl ? <img src={mediaUrl(a.imageUrl)} alt="" loading="lazy" /> : <CatImg c={a.category} size={84} />}
-        {live && a.streaming ? <span className="livepill">Live • {a.viewers}</span> : !live ? <span className="livepill off">{fixed ? 'Sold out' : 'Ended'}</span> : !fixed ? <span className="livepill auc">Auction · {clock(left)}</span> : <span className="livepill buy">Buy now</span>}
+        {live && (a.streaming || a.aiHost) ? <span className="livepill">Live • {a.viewers}</span> : !live ? <span className="livepill off">{fixed ? 'Sold out' : 'Ended'}</span> : !fixed ? <span className="livepill auc">Auction · {clock(left)}</span> : <span className="livepill buy">Buy now</span>}
       </div>
       <div className="sh-title">{a.title}</div>
       <div className="sh-sub"><em>{a.category}</em> • {money(a.currentBid)}{fixed ? '' : a.bidCount ? ` · ${a.bidCount} bids` : ' starts'}</div>

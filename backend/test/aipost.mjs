@@ -71,4 +71,16 @@ r = await call('DELETE', `/api/posts/${post.id}`, S.t); check('owner deletes the
 r = await call('GET', `/api/posts/${post.id}/ai-script`, B1.t); check('script is gone after delete', r.status === 404, r.status);
 r = await fetch(`${BASE}/api/posts/${post.id}/ai-audio/en`, { headers: { Authorization: 'Bearer ' + B1.t } }); check('audio is gone after delete', r.status === 404, r.status);
 r = await call('POST', '/api/ai-posts', S.t, { avatar: 'arjun', caption: 'human avatar', script: { en: 'Namaste, this is a human style presenter.' } }); check('human-style avatar is accepted', r.status < 300, r.status);
+
+// ---- product photo, bullet clean-up, live flag
+r = await call('POST', '/api/ai-posts', S.t, { avatar: 'priya', caption: 'x', script: { en: '\u2022 Soft cotton kurta.\n\u2022 **Free** delivery today.' }, mediaUrl: 'https://evil.example/x.jpg' }); check('a photo from an unknown site is refused', r.status === 400, r.status);
+r = await call('POST', '/api/ai-posts', S.t, { avatar: 'priya', caption: 'x', script: { en: '\u2022 Soft cotton kurta.\n\u2022 **Free** delivery today.' } });
+const bp = r.data.post; r = await call('GET', `/api/posts/${bp.id}/ai-script`, B1.t);
+check('bullets and markdown are removed from the script', r.data.pitch.en === 'Soft cotton kurta. Free delivery today.', r.data.pitch.en);
+const lot2 = (await call('GET', '/api/auctions', S.t)).data.auctions.find((a) => a.kind === 'fixed' && a.status === 'active' && a.sellerName === 'kicksvaultla');
+r = await call('PUT', `/api/sell/ai-host/${lot2.id}`, S.t, { avatar: 'arjun', pitch: { en: 'Welcome to my live room, this is a great product.' }, faq: [], enabled: true });
+const after = (await call('GET', '/api/auctions', B1.t)).data.auctions.find((a) => a.id === lot2.id);
+check('a room with the AI host on is flagged aiHost in the list', r.status === 200 && after.aiHost === true && after.streaming === false, r.status + ' ' + JSON.stringify(after.aiHost));
+const other = (await call('GET', '/api/auctions', B1.t)).data.auctions.find((a) => a.id !== lot2.id && a.kind === 'fixed');
+check('other rooms are not flagged', other && other.aiHost === false);
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED'); process.exit(failed ? 1 : 0);

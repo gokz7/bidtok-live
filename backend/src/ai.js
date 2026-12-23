@@ -47,6 +47,7 @@ export async function cleanFaq(input) {
 export async function cleanScript(label, obj) {
   const m = await langMap(label, obj, PITCH);
   if (!Object.keys(m).length) throw new HttpError(400, 'Write what the avatar should say, in at least one language');
+  for (const k of Object.keys(m)) m[k] = m[k].replace(/[*_#`]+/g, '').replace(/(^|\s)[\u2022\u00B7\u25AA]\s*/g, '$1').replace(/\s+/g, ' ').trim(); // pasted bullets and markdown would be read out loud
   if (Object.values(m).some((t) => t.length < 20)) throw new HttpError(400, 'Each script needs at least 20 characters');
   return m;
 }
@@ -164,9 +165,10 @@ export async function createAiPost(userId, body) {
     if (!a || a.seller_id !== userId) throw new HttpError(403, 'You can only link your own products');
     linked = n;
   }
+  const photo = typeof body?.mediaUrl === 'string' && body.mediaUrl && !/\/video\/|\.(mp4|webm|mov)(\?|$)/i.test(body.mediaUrl) ? body.mediaUrl : null; // optional product photo, already checked by the route
   const primary = Object.keys(script)[0];
   const id = await tx(async (t) => {
-    const pid = await t.insert('INSERT INTO posts (user_id, caption, media_url, media_type, auction_id, created_at) VALUES (?,?,?,?,?,?)', userId, caption, null, null, linked, Date.now());
+    const pid = await t.insert('INSERT INTO posts (user_id, caption, media_url, media_type, auction_id, created_at) VALUES (?,?,?,?,?,?)', userId, caption, photo, photo ? 'image' : null, linked, Date.now());
     await t.run('INSERT INTO ai_scripts (post_id, avatar, primary_lang, script, info, faq) VALUES (?,?,?,?,?,?)', pid, avatar, primary, JSON.stringify(script), info, JSON.stringify(faq));
     return pid;
   });

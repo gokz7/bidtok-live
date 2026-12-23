@@ -115,7 +115,7 @@ function view(a) {
     sellerId: a.seller_id, sellerName: a.seller_name, topBidder: a.top_bidder || null,
     topBidderId: a.highest_bidder_id || null, topPaddle: a.highest_bidder_id ? paddle(a.highest_bidder_id) : null,
     kind: a.kind || 'auction', stock: a.stock ?? null,
-    bidCount: a.bid_count, sellerRating: a.seller_rating ? Math.round(Number(a.seller_rating) * 10) / 10 : null, sellerReviews: Number(a.seller_reviews || 0), viewers: viewers(a.id), streaming: streaming.has(skey(a)), showId: a.show_id || null, suddenDeath: !!a.sudden_death, imageUrl: a.image_url || null, videoUrl: a.video_url || null,
+    bidCount: a.bid_count, sellerRating: a.seller_rating ? Math.round(Number(a.seller_rating) * 10) / 10 : null, sellerReviews: Number(a.seller_reviews || 0), viewers: viewers(a.id), streaming: streaming.has(skey(a)), aiHost: !!a.ai_on, showId: a.show_id || null, suddenDeath: !!a.sudden_death, imageUrl: a.image_url || null, videoUrl: a.video_url || null,
   };
 }
 const publicUser = (u) => ({ id: u.id, username: u.username, email: u.email, role: u.role, paddle: paddle(u.id), onboarded: !!u.seller_profile, admin: isAdminEmail(u.email), sellerApproval: cx.sellerApprovalOn(), sellerStatus: cx.sellerApprovalOn() ? (u.seller_status || 'approved') : 'approved' });
@@ -713,7 +713,7 @@ app.post('/api/posts/:id/comments', auth, rateLimit('comment', 60, 600_000, (r) 
   ai.replyToComment(pid, req.user.id, comment.text).catch(() => {}); // the avatar answers a moment later, as its own comment
   return { comment };
 }));
-app.post('/api/ai-posts', auth, rateLimit('aipost', 20, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); const id = await ai.createAiPost(req.user.id, req.body || {}); return { post: await getPost(id, req.user.id) }; }));
+app.post('/api/ai-posts', auth, rateLimit('aipost', 20, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); const id = await ai.createAiPost(req.user.id, { ...(req.body || {}), mediaUrl: cleanUrl(req.body?.mediaUrl) }); return { post: await getPost(id, req.user.id) }; }));
 app.get('/api/posts/:id/ai-audio/:lang', auth, h(async (req, res) => {
   const wav = await ai.getAiAudio(toId(req.params.id), req.params.lang);
   if (!wav) throw new HttpError(404, 'No audio');
