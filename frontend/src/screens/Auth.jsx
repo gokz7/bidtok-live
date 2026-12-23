@@ -104,6 +104,9 @@ export default function Auth({ onLogin, start }) {
             {canReset && <button type="button" className="link" style={{ marginTop: 14, textAlign: 'left', color: 'var(--muted)', fontWeight: 600 }} onClick={() => { setF({ ...f, email: f.who.includes('@') ? f.who : f.email }); go('forgot'); }}>Forgot password?</button>}
             {err && <div className="error" role="alert">{err}</div>}
             <button className="btn btn-accent btn-block" style={{ marginTop: 20, opacity: !f.who || !f.password ? 0.45 : 1 }} disabled={busy || !f.who || !f.password}>{busy ? 'Logging in...' : 'Log in'}</button>
+            <div className="demo-line" style={{ marginTop: 18 }}>Just looking? Try a demo:
+              {DEMOS.map(([l, em]) => <button type="button" key={em} onClick={() => demo(em)}>{l}</button>)}
+            </div>
           </form>
           <div className="auth-foot">Don&apos;t have an account? <button className="link" onClick={() => go('signup')}>Sign up</button></div>
         </>
