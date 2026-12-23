@@ -710,6 +710,11 @@ app.post('/api/posts/:id/comments', auth, rateLimit('comment', 60, 600_000, (r) 
   return { comment };
 }));
 app.post('/api/ai-posts', auth, rateLimit('aipost', 20, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); const id = await ai.createAiPost(req.user.id, req.body || {}); return { post: await getPost(id, req.user.id) }; }));
+app.get('/api/posts/:id/ai-audio/:lang', auth, h(async (req, res) => {
+  const wav = await ai.getAiAudio(toId(req.params.id), req.params.lang);
+  if (!wav) throw new HttpError(404, 'No audio');
+  res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'private, max-age=86400' }).send(wav);
+}));
 app.get('/api/posts/:id/ai-script', auth, h(async (req) => { const r = await ai.getAiScript(toId(req.params.id)); if (!r) throw new HttpError(404, 'Not an AI post'); return r; }));
 app.post('/api/users/:id/follow', auth, h((req) => toggleFollow(req.user.id, toId(req.params.id))));
 app.get('/api/users/:id', auth, h(async (req) => {

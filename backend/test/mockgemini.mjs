@@ -7,6 +7,13 @@ http.createServer((req, res) => {
   req.on('data', (c) => (body += c));
   req.on('end', () => {
     const j = JSON.parse(body || '{}');
+    if (req.url.includes('tts')) { // a short 24 kHz sine wave stands in for speech
+      if (req.headers['x-goog-api-key'] !== 'test-key') { res.writeHead(403); res.end('{}'); return; }
+      const pcm = Buffer.alloc(24000 * 2); for (let i = 0; i < 24000; i++) pcm.writeInt16LE(Math.round(Math.sin(i / 20) * 8000), i * 2);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/L16;codec=pcm;rate=24000', data: pcm.toString('base64') } }] } }] }));
+      return;
+    }
     const prompt = j.contents?.[0]?.parts?.[0]?.text || '';
     const q = (prompt.split('BUYER COMMENT:')[1] || '').toLowerCase();
     let out;

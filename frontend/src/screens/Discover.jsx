@@ -3,6 +3,7 @@ import { Search, X, Flame, SlidersHorizontal, PackageSearch, Bell, MessageSquare
 import { api, getSocket, mediaUrl } from '../api.js';
 import { useNow, CATEGORIES, CatImg, Sheet, Empty, money, clock, Avatar } from '../ui.jsx';
 import { CardSkeletons } from '../Card.jsx';
+import VideoFeed from '../VideoFeed.jsx';
 
 const SORTS = [['rec', 'Recommended'], ['end', 'Ending soon'], ['low', 'Price: low to high'], ['high', 'Price: high to low'], ['bids', 'Most bids']];
 const EMPTY_F = { min: '', max: '', buyNow: false, streaming: false, ended: false };
@@ -23,7 +24,8 @@ function ShowCard({ a, left, onOpen }) {
   );
 }
 
-export default function Discover({ onOpen, onNav, cat0 = 'All', q0 = '' }) {
+export default function Discover({ onOpen, onNav, toast, view0 = 'shows', cat0 = 'All', q0 = '' }) {
+  const [view, setView] = useState(view0); // shows | videos
   const [items, setItems] = useState(null);
   const [offset, setOffset] = useState(0);
   const [cat, setCat] = useState(cat0);
@@ -90,6 +92,11 @@ export default function Discover({ onOpen, onNav, cat0 = 'All', q0 = '' }) {
         <button className="hm-gift" onClick={() => onNav('cart')} aria-label="Cart"><ShoppingCart size={22} /></button>
       </div>
 
+      <div className="seg hm-seg" role="tablist">
+        <button type="button" role="tab" aria-selected={view === 'shows'} className={view === 'shows' ? 'on' : ''} onClick={() => setView('shows')}>Shows</button>
+        <button type="button" role="tab" aria-selected={view === 'videos'} className={view === 'videos' ? 'on' : ''} onClick={() => setView('videos')}>Videos</button>
+      </div>
+      {view === 'videos' ? <VideoFeed onOpenLot={onOpen} toast={toast} /> : <>
       <div className="tiles">
         {tiles.map((c) => (
           <button key={c} className={'tile2' + (cat === c ? ' on' : '')} onClick={() => setCat(c)} aria-pressed={cat === c}>
@@ -111,6 +118,7 @@ export default function Discover({ onOpen, onNav, cat0 = 'All', q0 = '' }) {
           action={(q || cat !== 'All' || active) && <button className="btn btn-ghost btn-sm" onClick={() => { setQ(''); setCat('All'); setF(EMPTY_F); setSort('rec'); }}>Clear all</button>} />
       )}
       <div className="shows">{shown.map((a) => <ShowCard key={a.id} a={a} left={a.endsAt - clock0} onOpen={onOpen} />)}</div>
+      </>}
 
       {sheet && <FilterSheet f={f} onApply={(n) => { setF(n); setSheet(false); }} onClose={() => setSheet(false)} />}
     </>

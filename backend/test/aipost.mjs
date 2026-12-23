@@ -48,4 +48,18 @@ r = await call('POST', `/api/posts/${plain.id}/comments`, B1.t, { text: 'is it m
 check('a normal post never gets AI replies', (await call('GET', `/api/posts/${plain.id}/comments`, B1.t)).data.comments.length === 1);
 const aiComment = cs.find((c) => c.ai);
 r = await call('POST', '/api/reports', B1.t, { kind: 'comment', id: aiComment.id, reason: 'Other' }); check('an AI reply can be reported like any comment', r.status === 200 || r.status === 201, r.status);
+
+// ---- spoken audio (made in the background by the mock speech model)
+await wait(1500);
+r = await call('GET', `/api/posts/${post.id}/ai-script`, B1.t);
+check('script lists the languages that have a spoken clip', Array.isArray(r.data.audio) && r.data.audio.length >= 1, JSON.stringify(r.data.audio));
+const lang0 = r.data.audio[0];
+const ares = await fetch(`${BASE}/api/posts/${post.id}/ai-audio/${lang0}`, { headers: { Authorization: 'Bearer ' + B1.t } });
+const abuf = Buffer.from(await ares.arrayBuffer());
+check('audio endpoint returns a WAV file', ares.status === 200 && abuf.toString('ascii', 0, 4) === 'RIFF' && abuf.toString('ascii', 8, 12) === 'WAVE', ares.status + ' ' + abuf.length);
+check('clip was downsampled to 16 kHz', abuf.readUInt32LE(24) === 16000);
+check('clip is about one second of audio', Math.abs((abuf.length - 44) / 32000 - 1) < 0.1, String(abuf.length));
+r = await call('GET', `/api/posts/${post.id}/ai-audio/ta`, B1.t); check('a language with no clip gives 404', r.status === 404 || r.data.audio === undefined, r.status);
+r = await call('GET', `/api/posts/${plain.id}/ai-audio/en`, B1.t); check('a normal post has no audio', r.status === 404, r.status);
+const noAuth = await fetch(`${BASE}/api/posts/${post.id}/ai-audio/${lang0}`); check('audio needs a login', noAuth.status === 401, noAuth.status);
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED'); process.exit(failed ? 1 : 0);

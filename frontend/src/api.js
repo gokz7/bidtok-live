@@ -37,6 +37,15 @@ export const api = {
   del: (p) => req('DELETE', p),
 };
 
+// Fetches a protected file (needs the login header, so an <audio src> can't do it) and returns a local blob URL, or null.
+export async function blobUrl(path) {
+  try {
+    const res = await fetch(BASE + path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) return null;
+    return URL.createObjectURL(await res.blob());
+  } catch { return null; }
+}
+
 let socket = null;
 export function connectSocket() {
   if (socket) socket.disconnect();

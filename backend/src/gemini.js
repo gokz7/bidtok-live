@@ -53,3 +53,61 @@ export async function geminiReply({ info, question }) {
     clearTimeout(timer);
   }
 }
+
+// ---------- speech: turns a script into a WAV clip with Gemini's speech model ----------
+const VOICES = { nova: 'Kore', kiko: 'Puck', sage: 'Charon', pixel: 'Zephyr', mira: 'Aoede', bolt: 'Fenrir' };
+let ttsCalls = [];
+const TTS_PER_MIN = Number(process.env.GEMINI_TTS_MAX_PER_MIN || 5);
+
+function wav(pcm, rate) { // 16-bit mono PCM -> WAV file
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2, 28);
+  h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h, pcm]);
+}
+function down16k(pcm, rate) { // keeps clips small: 24 kHz -> 16 kHz by linear interpolation
+  if (rate <= 16000) return { pcm, rate };
+  const n = pcm.length >> 1, step = rate / 16000, outN = Math.floor(n / step), out = Buffer.alloc(outN * 2);
+  for (let i = 0; i < outN; i++) {
+    const x = i * step, i0 = Math.floor(x), i1 = Math.min(n - 1, i0 + 1), f = x - i0;
+    out.writeInt16LE(Math.round(pcm.readInt16LE(i0 * 2) * (1 - f) + pcm.readInt16LE(i1 * 2) * f), i * 2);
+  }
+  return { pcm: out, rate: 16000 };
+}
+
+export async function geminiSpeech({ text, avatar }) {
+  if (!geminiOn()) return null;
+  const now = Date.now();
+  ttsCalls = ttsCalls.filter((t) => now - t < 60_000);
+  if (ttsCalls.length >= TTS_PER_MIN) return null;
+  ttsCalls.push(now);
+  const base = process.env.GEMINI_API_URL || 'https://generativelanguage.googleapis.com';
+  const model = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts';
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 60_000);
+  try {
+    const res = await fetch(`${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST', signal: ctl.signal,
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: String(text).slice(0, 1500) }] }],
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[avatar] || 'Kore' } } } },
+      }),
+    });
+    if (!res.ok) { console.warn('gemini tts failed', res.status); return null; }
+    const j = await res.json();
+    const part = j?.candidates?.[0]?.content?.parts?.find((x) => x.inlineData?.data);
+    if (!part) return null;
+    const rate = Number(/rate=(\d+)/.exec(part.inlineData.mimeType || '')?.[1]) || 24000;
+    const pcm = Buffer.from(part.inlineData.data, 'base64');
+    if (pcm.length < 2000) return null;
+    const r = down16k(pcm, rate);
+    return wav(r.pcm, r.rate);
+  } catch (e) {
+    console.warn('gemini tts error', e.name);
+    return null; // no quota, timeout, unknown model: the app keeps using the phone's own voice
+  } finally {
+    clearTimeout(timer);
+  }
+}

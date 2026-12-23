@@ -1086,3 +1086,30 @@ input[type='date'].input { color-scheme: dark; }
 .pcm-row .who { font-weight: 800; }
 .pcm-ai { display: inline-block; background: #f0267a; color: #fff; border-radius: 6px; padding: 0 6px; font-size: 10px; font-weight: 800; margin-left: 4px; vertical-align: middle; }
 .pcm-form { display: flex; gap: 8px; margin-top: 8px; }
+
+.aih-av svg { height: min(215px, 29vh); width: auto; }
+.aih-av { animation: aihidle 3.2s ease-in-out infinite alternate; }
+@keyframes aihidle { to { transform: translateY(-3px); } }
+.aih-av.talk .aih-head { animation: aihtilt 0.9s ease-in-out infinite alternate; transform-origin: 100px 176px; transform-box: view-box; }
+@keyframes aihtilt { from { transform: rotate(-2.2deg); } to { transform: rotate(2.2deg); } }
+.aih-wave { transform-origin: 166px 214px; transform-box: view-box; animation: aihwave 0.55s ease-in-out 5 alternate; }
+@keyframes aihwave { from { transform: rotate(-14deg); } to { transform: rotate(10deg); } }
+.aih-cap { max-height: none; min-height: 3.2em; font-size: 16px; line-height: 1.35; display: flex; align-items: center; justify-content: center; text-align: center; overflow: visible; }
+.aih.compact .aih-av svg { height: min(190px, 28vh); }
+.aih-pick .aih-face { height: 76px; width: auto; }
+
+.hm-seg { margin: 6px 0 10px; }
+.vcard { background: var(--surface); border-radius: 14px; padding: 10px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.vc-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.vc-head .mini { margin-left: auto; }
+.vc-media { position: relative; display: block; width: 100%; border-radius: 12px; overflow: hidden; background: var(--fill); min-height: 220px; }
+.vc-media img, .vc-media video { width: 100%; max-height: 420px; object-fit: cover; display: block; }
+.vc-ai { display: flex; align-items: flex-end; justify-content: center; height: 270px; position: relative; overflow: hidden; }
+.vc-ai.plain { align-items: center; font-size: 72px; }
+.vc-ai .aih-face { height: 250px; width: auto; margin-bottom: -6px; }
+.vc-tag { position: absolute; top: 8px; left: 8px; background: #1f1f27; display: inline-flex; align-items: center; gap: 4px; }
+.vc-play { position: absolute; right: 10px; bottom: 10px; width: 42px; height: 42px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; display: flex; align-items: center; justify-content: center; }
+.vc-cap { margin: 8px 2px 4px; line-height: 1.4; }
+.vc-act { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
+.pv-like { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--muted); padding: 4px 2px; }
+.pv-like.on { color: #f0267a; }

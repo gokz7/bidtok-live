@@ -58,11 +58,39 @@ function AiPostPlayer({ post, say }) {
   return <div className="aipost">{ai ? <AiHostStage ai={ai} say={say} compact /> : <div className="sk" style={{ height: '100%' }} />}</div>;
 }
 
+
+// the full post: avatar or media, like, comments (with the AI host's replies) and report
+export function PostViewer({ post, onClose, onOpenLot, toast }) {
+  const [say, setSay] = useState(null);
+  const [rep, setRep] = useState(null);
+  const [liked, setLiked] = useState(!!post.liked);
+  const [likes, setLikes] = useState(post.likes);
+  const like = async () => {
+    try { const r = await api.post(`/api/posts/${post.id}/like`); setLiked(r.liked); setLikes(r.count); } catch (e) { toast?.(e.message); }
+  };
+  return (
+    <>
+      <Sheet onClose={onClose} footer={post.auction ? <button className="btn btn-accent" onClick={() => { onClose(); onOpenLot(post.auction.id); }}>{post.auction.kind === 'fixed' ? 'View product' : 'View lot'} · {money(post.auction.currentBid)}</button> : null}>
+        {post.ai && <AiPostPlayer post={post} say={say} />}
+        {post.mediaUrl && (post.mediaType === 'video'
+          ? <video className="pview" src={mediaUrl(post.mediaUrl)} controls autoPlay muted loop playsInline />
+          : <img className="pview" src={mediaUrl(post.mediaUrl)} alt="" />)}
+        <p style={{ margin: '12px 0 4px', lineHeight: 1.4 }}>{post.caption}</p>
+        <div className="mini" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <button type="button" className={'pv-like' + (liked ? ' on' : '')} onClick={like} aria-pressed={liked} aria-label="Like"><Heart size={16} fill={liked ? 'currentColor' : 'none'} /> {likes}</button>
+          <span>{post.comments} comment{post.comments === 1 ? '' : 's'} · {ago(post.at)}</span>
+        </div>
+        {!post.isMine && toast && <button type="button" className="del-btn" style={{ marginTop: 10, display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setRep(post.id)}><Flag size={14} /> Report this post</button>}
+        <PostComments post={post} toast={toast} onAiReply={(c) => setSay({ text: c.text, lang: guessLang(c.text), n: Date.now() })} />
+      </Sheet>
+      {rep && <ReportSheet kind="post" id={rep} toast={toast} onClose={() => setRep(null)} />}
+    </>
+  );
+}
+
 // 3-column grid of a user's posts, like a TikTok profile. Tap one to view it.
 export default function PostGrid({ posts, onOpenLot, toast }) {
   const [open, setOpen] = useState(null);
-  const [rep, setRep] = useState(null);
-  const [say, setSay] = useState(null);
   if (!posts) return <div className="pgrid">{[0, 1, 2].map((i) => <div key={i} className="sk" style={{ aspectRatio: '3 / 4' }} />)}</div>;
   if (posts.length === 0) return <Empty icon={Film} title="No videos yet" text="Posts and videos will show up here." />;
   return (
@@ -71,7 +99,7 @@ export default function PostGrid({ posts, onOpenLot, toast }) {
         {posts.map((p) => {
           const url = mediaUrl(p.mediaUrl);
           return (
-            <button key={p.id} className="pcell" onClick={() => { setSay(null); setOpen(p); }} aria-label="Open post">
+            <button key={p.id} className="pcell" onClick={() => setOpen(p)} aria-label="Open post">
               {url && p.mediaType === 'image' && <img src={url} alt="" loading="lazy" />}
               {url && p.mediaType === 'video' && <video src={url + '#t=0.1'} preload="metadata" muted playsInline />}
               {p.ai && <span className="pe ai" style={{ background: `radial-gradient(circle at 50% 30%, ${(AVATARS.find((x) => x.id === p.ai) || AVATARS[0]).bg[0]}, ${(AVATARS.find((x) => x.id === p.ai) || AVATARS[0]).bg[1]})` }}><AvatarFace id={p.ai} size={70} /></span>}
@@ -83,19 +111,7 @@ export default function PostGrid({ posts, onOpenLot, toast }) {
           );
         })}
       </div>
-      {open && (
-        <Sheet onClose={() => setOpen(null)} footer={open.auction ? <button className="btn btn-accent" onClick={() => { setOpen(null); onOpenLot(open.auction.id); }}>{open.auction.kind === 'fixed' ? 'View product' : 'View lot'} · {money(open.auction.currentBid)}</button> : null}>
-          {open.ai && <AiPostPlayer post={open} say={say} />}
-          {open.mediaUrl && (open.mediaType === 'video'
-            ? <video className="pview" src={mediaUrl(open.mediaUrl)} controls autoPlay muted loop playsInline />
-            : <img className="pview" src={mediaUrl(open.mediaUrl)} alt="" />)}
-          <p style={{ margin: '12px 0 4px', lineHeight: 1.4 }}>{open.caption}</p>
-          <div className="mini">{open.likes} like{open.likes === 1 ? '' : 's'} · {open.comments} comment{open.comments === 1 ? '' : 's'} · {ago(open.at)}</div>
-          {!open.isMine && toast && <button type="button" className="del-btn" style={{ marginTop: 10, display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setRep(open.id)}><Flag size={14} /> Report this post</button>}
-          <PostComments post={open} toast={toast} onAiReply={(c) => setSay({ text: c.text, lang: guessLang(c.text), n: Date.now() })} />
-        </Sheet>
-      )}
-      {rep && <ReportSheet kind="post" id={rep} toast={toast} onClose={() => setRep(null)} />}
+      {open && <PostViewer post={open} onClose={() => setOpen(null)} onOpenLot={onOpenLot} toast={toast} />}
     </>
   );
 }

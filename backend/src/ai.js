@@ -3,7 +3,7 @@
 import { db, tx } from './db.js';
 import { HttpError } from './auctions.js';
 import { scanChat } from './console.js';
-import { geminiReply } from './gemini.js';
+import { geminiReply, geminiSpeech } from './gemini.js';
 
 export const LANGS = { en: 'English', hi: 'हिन्दी', ta: 'தமிழ்', te: 'తెలుగు', ml: 'മലയാളം', kn: 'ಕನ್ನಡ' };
 export const AVATARS = ['nova', 'kiko', 'sage', 'pixel', 'mira', 'bolt'];
@@ -170,13 +170,31 @@ export async function createAiPost(userId, body) {
     await t.run('INSERT INTO ai_scripts (post_id, avatar, primary_lang, script, info, faq) VALUES (?,?,?,?,?,?)', pid, avatar, primary, JSON.stringify(script), info, JSON.stringify(faq));
     return pid;
   });
+  generateAudio(id, avatar, script).catch(() => {}); // runs in the background; the post is usable straight away
   return id;
+}
+
+// One spoken clip per language, made once when the post is created (viewers never trigger calls). Only the newest AUDIO_KEEP posts keep clips.
+const AUDIO_KEEP = Number(process.env.AI_AUDIO_KEEP || 40);
+export async function generateAudio(postId, avatar, script) {
+  for (const [lang, text] of Object.entries(script)) {
+    const wav = await geminiSpeech({ text, avatar });
+    if (!wav) continue;
+    await db.run('INSERT INTO ai_audio (post_id, lang, wav, created_at) VALUES (?,?,?,?) ON CONFLICT (post_id, lang) DO UPDATE SET wav = EXCLUDED.wav', postId, lang, wav, Date.now());
+  }
+  await db.run('DELETE FROM ai_audio WHERE post_id NOT IN (SELECT post_id FROM ai_audio GROUP BY post_id ORDER BY MAX(created_at) DESC LIMIT ?)', AUDIO_KEEP);
+}
+
+export async function getAiAudio(postId, lang) {
+  const r = await db.get('SELECT a.wav FROM ai_audio a JOIN posts p ON p.id = a.post_id WHERE a.post_id = ? AND a.lang = ? AND p.removed = 0', postId, String(lang).slice(0, 3));
+  return r ? Buffer.from(r.wav) : null;
 }
 
 export async function getAiScript(postId) {
   const r = await db.get('SELECT s.*, p.removed FROM ai_scripts s JOIN posts p ON p.id = s.post_id WHERE s.post_id = ?', postId);
   if (!r || r.removed) return null;
-  return { postId, avatar: r.avatar, primary: r.primary_lang, pitch: parse(r.script, {}), faq: parse(r.faq, []).map((f) => ({ id: f.id, q: f.q, a: f.a })) };
+  const audio = (await db.all('SELECT lang FROM ai_audio WHERE post_id = ?', postId)).map((x) => x.lang);
+  return { postId, avatar: r.avatar, primary: r.primary_lang, audio, pitch: parse(r.script, {}), faq: parse(r.faq, []).map((f) => ({ id: f.id, q: f.q, a: f.a })) };
 }
 
 const postCool = new Map(); // postId -> [timestamps of AI replies], keeps replies to a few per minute
