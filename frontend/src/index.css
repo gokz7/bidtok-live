@@ -1116,3 +1116,10 @@ input[type='date'].input { color-scheme: dark; }
 .aih-pick { grid-template-columns: repeat(3, 1fr); }
 .aih-pick .aih-opt { padding: 6px 4px 8px; }
 .aih-face .human { transform-origin: 100px 180px; }
+
+.show .postface { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
+.show .postface .aih-face { height: 92%; width: auto; margin-bottom: -4px; }
+.show .sh-media video { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* the red tag of a show that is streaming right now gets a pulsing dot, so it can't be mistaken for an auction timer or an AI video tag */
+.livepill:not(.off):not(.auc):not(.buy)::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #fff; margin-right: 6px; vertical-align: 1px; animation: lpdot 1.1s ease-in-out infinite; }
+@keyframes lpdot { 50% { opacity: .25; } }

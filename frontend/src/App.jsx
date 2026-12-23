@@ -50,7 +50,6 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
   const page = stack[stack.length - 1] || null;
   const [roomId, setRoomId] = useState(() => takeLotParam());
   const [autoStream, setAutoStream] = useState(false);
-  const [feedView, setFeedView] = useState('shows'); // 'videos' right after posting, so the new post is the first thing you see
   const [autoAi, setAutoAi] = useState(false); // just listed with "Present with an AI host": open its setup in the room
   const [sellOpen, setSellOpen] = useState(false);
   const [applyOpen, setApplyOpen] = useState(false);
@@ -133,7 +132,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       )}
       {page?.name === 'post' && (
         <div className="app flush"><PageHead title="Create a post" onBack={back} />
-          <Composer user={user} toast={toast} onClose={back} onPosted={() => { back(); setFeedView('videos'); setTab('discover'); toast('Posted'); }} />
+          <Composer user={user} toast={toast} onClose={back} onPosted={() => { back(); setTab('discover'); toast('Posted'); }} />
         </div>
       )}
       {page?.name === 'chat' && <Chat key={page.id} me={user.id} peerId={page.id} peerName={page.peerName} onBack={back} toast={toast} />}
@@ -141,7 +140,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       {!page && (
         <>
           <div className="app">
-            {tab === 'discover' && <Discover key={cat0 + '|' + q0 + '|' + feedView} view0={feedView} toast={toast} cat0={cat0} q0={q0} onOpen={openRoom} onNav={(t, p) => (t === 'cart' || t === 'inbox' ? nav(t, p) : setTab(t))} />}
+            {tab === 'discover' && <Discover key={cat0 + '|' + q0} toast={toast} cat0={cat0} q0={q0} onOpen={openRoom} onNav={(t, p) => (t === 'cart' || t === 'inbox' ? nav(t, p) : setTab(t))} />}
             {tab === 'categories' && <Categories onCart={() => nav('cart')} onSearch={(t) => { setQ0(t); setCat0('All'); setTab('discover'); window.scrollTo(0, 0); }} onPick={(c) => { setQ0(''); setCat0(c); setTab('discover'); window.scrollTo(0, 0); }} />}
             {tab === 'activity' && <Activity onOpen={openRoom} onOrders={() => nav('orders')} onBrowse={() => { setCat0('All'); setQ0(''); setTab('discover'); }} onCart={() => nav('cart')} />}
             {tab === 'profile' && <Account user={user} onNav={nav} onLogout={onLogout} onOnboard={() => setOnboard('hub')} toast={toast} />}
