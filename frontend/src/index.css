@@ -1073,3 +1073,16 @@ input[type='date'].input { color-scheme: dark; }
 .aih-opt.on { border-color: #f0267a; box-shadow: 0 0 0 2px #fff inset; }
 .aih-faq { background: var(--fill); border-radius: 12px; padding: 10px; margin-bottom: 10px; }
 .aih-toggle { display: flex; gap: 8px; align-items: center; margin-top: 14px; font-weight: 700; }
+
+.aih.compact .aih-tag { top: 8px; }
+.aih.compact .aih-langs { top: 38px; right: 8px; }
+.aih.compact .aih-snd { top: 8px; right: 60px; }
+.aih.compact .aih-body { padding: 70px 14px 14px; }
+.aih.compact .aih-set { display: none; }
+.aipost { position: relative; height: 400px; border-radius: 14px; overflow: hidden; margin-bottom: 10px; }
+.pcell .pe.ai { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.pcm { margin-top: 14px; border-top: 1px solid var(--line, rgba(0,0,0,.1)); padding-top: 10px; }
+.pcm-row { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; font-size: 14px; line-height: 1.35; }
+.pcm-row .who { font-weight: 800; }
+.pcm-ai { display: inline-block; background: #f0267a; color: #fff; border-radius: 6px; padding: 0 6px; font-size: 10px; font-weight: 800; margin-left: 4px; vertical-align: middle; }
+.pcm-form { display: flex; gap: 8px; margin-top: 8px; }

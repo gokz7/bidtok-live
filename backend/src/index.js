@@ -703,7 +703,14 @@ app.post('/api/posts', auth, rateLimit('post', 20, 600_000, (r) => r.user.id), h
 app.delete('/api/posts/:id', auth, h((req) => deletePost(req.user.id, toId(req.params.id))));
 app.post('/api/posts/:id/like', auth, h((req) => toggleLike(req.user.id, toId(req.params.id))));
 app.get('/api/posts/:id/comments', auth, h(async (req) => ({ comments: await listComments(toId(req.params.id), req.user.id) })));
-app.post('/api/posts/:id/comments', auth, rateLimit('comment', 60, 600_000, (r) => r.user.id), h(async (req) => ({ comment: await addComment(req.user.id, toId(req.params.id), req.body?.text) })));
+app.post('/api/posts/:id/comments', auth, rateLimit('comment', 60, 600_000, (r) => r.user.id), h(async (req) => {
+  const pid = toId(req.params.id);
+  const comment = await addComment(req.user.id, pid, req.body?.text);
+  ai.replyToComment(pid, req.user.id, comment.text).catch(() => {}); // the avatar answers a moment later, as its own comment
+  return { comment };
+}));
+app.post('/api/ai-posts', auth, rateLimit('aipost', 20, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); const id = await ai.createAiPost(req.user.id, req.body || {}); return { post: await getPost(id, req.user.id) }; }));
+app.get('/api/posts/:id/ai-script', auth, h(async (req) => { const r = await ai.getAiScript(toId(req.params.id)); if (!r) throw new HttpError(404, 'Not an AI post'); return r; }));
 app.post('/api/users/:id/follow', auth, h((req) => toggleFollow(req.user.id, toId(req.params.id))));
 app.get('/api/users/:id', auth, h(async (req) => {
   const u = await db.get('SELECT * FROM users WHERE id = ?', toId(req.params.id));

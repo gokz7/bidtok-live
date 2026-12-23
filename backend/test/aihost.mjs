@@ -46,31 +46,28 @@ for (const s of [sb, sb2, ss]) await new Promise((res) => { s.emit('join_auction
 const say = []; sb2.on('ai_say', (p) => say.push(p));
 const send = (s, text) => new Promise((res) => s.emit('chat_message', { auctionId: fx, text }, res));
 const wait = (ms) => new Promise((r2) => setTimeout(r2, ms));
-await send(sb, 'what sizes do you have'); await wait(500);
-check('FAQ question makes the avatar answer (everyone in the room hears it)', say.length === 1 && say[0].faqId === 1, JSON.stringify(say));
+const ask = async (text, who = sb) => { const n = say.length; await wait(6200); await send(who, text); await wait(700); return say.slice(n); };
+let g;
+g = await ask('what sizes do you have'); check('FAQ keyword match makes the avatar answer (everyone hears it)', g.length === 1 && g[0].faqId === 1, JSON.stringify(g));
 await send(sb, 'and delivery?'); await wait(500);
 check('answers are rate limited to one per few seconds', say.length === 1);
-await wait(6200);
-await send(sb, 'how long does delivery take'); await wait(500);
-check('second FAQ matches after the pause', say.length === 2 && say[1].faqId === 2, JSON.stringify(say));
-await wait(6200);
-await send(sb, 'is it machine washable?'); await wait(500);
-check('unknown question gets the "ask the seller" reply (faqId 0)', say.length === 3 && say[2].faqId === 0);
-await wait(6200);
-await send(sb, 'nice kurta!'); await wait(500);
-check('a comment that is not a question gets no reply', say.length === 3);
-await send(ss, 'what sizes?'); await wait(500);
-check('the seller’s own messages never trigger the avatar', say.length === 3);
-await wait(6200);
-await send(sb, 'என்ன அளவு இருக்கு'); await wait(500);
-check('Tamil keyword matches', say.length === 4 && say[3].faqId === 1, JSON.stringify(say[3]));
+g = await ask('how long does delivery take'); check('second FAQ matches', g.length === 1 && g[0].faqId === 2, JSON.stringify(g));
+g = await ask('என்ன அளவு இருக்கு'); check('Tamil keyword matches', g.length === 1 && g[0].faqId === 1, JSON.stringify(g));
+// Gemini (a local mock answers when GEMINI_API_KEY=test-key)
+g = await ask('is it machine washable?'); check('a question outside the FAQ is answered by the AI model, in its language', g.length === 1 && /machine washable/.test(g[0].text) && g[0].lang === 'en', JSON.stringify(g));
+g = await ask('इसकी कीमत क्या है'); check('Hindi comment without a question mark gets a Hindi AI answer', g.length === 1 && g[0].lang === 'hi' && /1500/.test(g[0].text), JSON.stringify(g));
+g = await ask('is it dishwasher safe?'); check('model has no answer, so "ask the seller" (faqId 0)', g.length === 1 && g[0].faqId === 0, JSON.stringify(g));
+g = await ask('nice kurta!'); check('a comment that is not a question gets no reply', g.length === 0, JSON.stringify(g));
+g = await ask('any badreply here?'); check('a model reply that pushes people off the app is blocked', g.length === 1 && g[0].faqId === 0 && !g[0].text, JSON.stringify(g));
+g = await ask('boom?'); check('model error falls back to "ask the seller"', g.length === 1 && g[0].faqId === 0, JSON.stringify(g));
+g = await ask('what sizes?', ss); check('the seller’s own messages never trigger the avatar', g.length === 0);
 
 // disable
 r = await call('PUT', `/api/sell/ai-host/${fx}`, S.t, { ...good, enabled: false }); check('seller can switch it off', r.status === 200 && r.data.enabled === false);
 r = await call('GET', `/api/auctions/${fx}/ai-host`, B1.t); check('viewers see nothing when it is off', r.status === 404);
 r = await call('GET', `/api/auctions/${fx}/ai-host`, S.t); check('the seller still sees the settings', r.status === 200 && r.data.enabled === false);
 await wait(6200); await send(sb, 'what sizes?'); await wait(500);
-check('no answers while off', say.length === 4);
+check('no answers while off', say.length === 8);
 r = await call('PUT', `/api/sell/ai-host/${fx}`, S.t, { ...good, pitch: { kn: 'ನಮಸ್ಕಾರ! ಇದು ಕೈಯಿಂದ ಮಾಡಿದ ಹತ್ತಿ ಕುರ್ತಾ ಆಗಿದೆ.' }, enabled: true }); check('a Kannada-only pitch is fine and sets the main language', r.status === 200 && r.data.primary === 'kn');
 sb.close(); sb2.close(); ss.close();
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED'); process.exit(failed ? 1 : 0);

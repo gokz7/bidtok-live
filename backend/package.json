@@ -26,7 +26,8 @@
     "test:checkout": "node test/checkout.mjs",
     "test:content": "node test/content.mjs",
     "test:reports": "node test/reports.mjs",
-    "test:aihost": "node test/aihost.mjs"
+    "test:aihost": "node test/aihost.mjs",
+    "test:aipost": "node test/aipost.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

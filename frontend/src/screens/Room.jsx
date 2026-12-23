@@ -58,7 +58,7 @@ function Thumb({ a }) {
   return <span className="thumb">{a.imageUrl ? <img src={mediaUrl(a.imageUrl)} alt="" /> : <span>{a.emoji}</span>}</span>;
 }
 
-export default function Room({ id, user, onBack, onPay, onCart, onSeller, onChat, onSwitch, toast, autoStart }) {
+export default function Room({ id, user, onBack, onPay, onCart, onSeller, onChat, onSwitch, toast, autoStart, autoAi }) {
   const [a, setA] = useState(null);
   const [bids, setBids] = useState([]);
   const [chat, setChat] = useState([]);
@@ -187,6 +187,9 @@ export default function Room({ id, user, onBack, onPay, onCart, onSeller, onChat
       stream.start();
     }
   }, [autoStart, a, isHostEarly, canStream, stream]);
+
+  const aiAuto = useRef(false);
+  useEffect(() => { if (autoAi && !aiAuto.current && a && isHostEarly && a.kind === 'fixed') { aiAuto.current = true; setAiSetup(true); } }, [autoAi, a, isHostEarly]);
 
   if (!a) return <div className="room"><div className="empty">Loading...</div></div>;
 

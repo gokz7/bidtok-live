@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Video } from 'lucide-react';
+import { Video, Bot } from 'lucide-react';
 import { api, uploadMedia, getConfig } from '../api.js';
 import { CATEGORIES, CAT_EMOJI } from '../ui.jsx';
 import CatIcon from '../CatIcon.jsx';
@@ -15,6 +15,7 @@ export default function GoLive({ user, onCreated, toast }) {
   });
   const [kind, setKind] = useState('fixed'); // fixed = normal shop product, auction = timed bidding
   const fixed = kind === 'fixed';
+  const [ai, setAi] = useState(false); // present this product with an AI host avatar (set up right after listing)
   const [photo, setPhoto] = useState(null);
   const [video, setVideo] = useState(null);
   const [busy, setBusy] = useState('');
@@ -42,7 +43,7 @@ export default function GoLive({ user, onCreated, toast }) {
       const r = await api.post('/api/auctions', fixed
         ? { ...f, kind: 'fixed', price: Number(f.price), stock: Number(f.stock), imageUrl, videoUrl }
         : { ...f, startPrice: Number(f.startPrice), minIncrement: Number(f.minIncrement), buyNowPrice: f.buyNowPrice === '' ? null : Number(f.buyNowPrice), imageUrl, videoUrl });
-      onCreated(r.auction.id, canCam && cam);
+      onCreated(r.auction.id, canCam && cam && !(fixed && ai), fixed && ai);
     } catch (e2) {
       toast(e2.message);
     } finally {
@@ -55,7 +56,7 @@ export default function GoLive({ user, onCreated, toast }) {
       <div className="topbar"><h2 className="page" style={{ margin: 0 }}>Sell</h2></div>
       <div className="seg">
         <button type="button" className={fixed ? 'on' : ''} onClick={() => { setKind('fixed'); setCam(false); }}>Fixed price</button>
-        <button type="button" className={!fixed ? 'on' : ''} onClick={() => { setKind('auction'); setCam(true); }}>Live auction</button>
+        <button type="button" className={!fixed ? 'on' : ''} onClick={() => { setKind('auction'); setCam(true); setAi(false); }}>Live auction</button>
       </div>
       <p className="muted" style={{ margin: '10px 0 0', fontSize: 13 }}>{fixed
         ? 'A normal shop listing: set a price and stock, and buyers can add it to the cart or buy it any time. You can also go live to show it off.'
@@ -70,11 +71,19 @@ export default function GoLive({ user, onCreated, toast }) {
       <MediaPicker file={photo} onChange={setPhoto} accept="image/*" label="Add photo" />
       <label className="label">Product video (optional, plays in the live room)</label>
       <MediaPicker file={video} onChange={setVideo} accept="video/mp4,video/webm,video/quicktime" label="Add video" video />
-      <button type="button" className={'camopt' + (canCam && cam ? ' on' : '')} disabled={!canCam} onClick={() => setCam(!cam)} aria-pressed={canCam && cam} style={canCam ? undefined : { opacity: 0.6 }}>
+      <button type="button" className={'camopt' + (canCam && cam ? ' on' : '')} disabled={!canCam} onClick={() => { setCam(!cam); if (!cam) setAi(false); }} aria-pressed={canCam && cam} style={canCam ? undefined : { opacity: 0.6 }}>
         <span className="camic"><Video size={20} /></span>
         <span className="grow"><b>Go live with camera</b><span className="mini">{!canCam ? 'Live video is not set up on this server (LiveKit keys missing). It works on the deployed site.' : fixed ? 'Start streaming this product from your camera right away' : 'Start streaming from your camera as soon as the auction opens'}</span></span>
         <span className="tog" aria-hidden="true" />
       </button>
+
+      {fixed && (
+        <button type="button" className={'camopt' + (ai ? ' on' : '')} onClick={() => { setAi(!ai); if (!ai) setCam(false); }} aria-pressed={ai}>
+          <span className="camic"><Bot size={20} /></span>
+          <span className="grow"><b>Present with an AI host</b><span className="mini">A cartoon avatar presents this product and answers buyer questions, in up to six Indian languages. You set it up right after listing.</span></span>
+          <span className="tog" aria-hidden="true" />
+        </button>
+      )}
 
       <label className="label">Icon (used when there is no photo)</label>
       <div className="emoji-pick">

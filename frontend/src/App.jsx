@@ -50,6 +50,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
   const page = stack[stack.length - 1] || null;
   const [roomId, setRoomId] = useState(() => takeLotParam());
   const [autoStream, setAutoStream] = useState(false);
+  const [autoAi, setAutoAi] = useState(false); // just listed with "Present with an AI host": open its setup in the room
   const [sellOpen, setSellOpen] = useState(false);
   const [applyOpen, setApplyOpen] = useState(false);
   const [onboard, setOnboard] = useState(null); // null | the sell action to continue with after onboarding
@@ -75,7 +76,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       if (target) setRoomId(target); else toast('Start a lot from the Seller Hub first');
     } catch (e) { toast(e.message); }
   };
-  const closeRoom = () => { setRoomId(null); setAutoStream(false); };
+  const closeRoom = () => { setRoomId(null); setAutoStream(false); setAutoAi(false); };
   const nav = (name, props = {}) => { setStack((s) => [...s, { name, ...props }]); window.scrollTo(0, 0); };
   const back = () => setStack((s) => s.slice(0, -1));
   const swap = (name, props = {}) => setStack((s) => [...s.slice(0, -1), { name, ...props }]);
@@ -93,6 +94,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
     if (k === 'live') nav('sell', { live: true });
     else if (k === 'list') nav('listing');
     else if (k === 'show') nav('showwiz');
+    else if (k === 'post') nav('post');
     else nav('hub');
   };
   const NavBtn = ({ id, icon: Icon, label, dot }) => (
@@ -125,7 +127,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       {page?.name === 'sell' && (
         <div className="app flush">
           <PageHead title={page.live ? 'Go LIVE' : 'Sell a product'} onBack={back} />
-          <GoLive user={user} toast={toast} onCreated={(id, cam) => { setAutoStream(!!cam); back(); setRoomId(id); }} />
+          <GoLive user={user} toast={toast} onCreated={(id, cam, ai) => { setAutoStream(!!cam); setAutoAi(!!ai); back(); setRoomId(id); }} />
         </div>
       )}
       {page?.name === 'post' && (
@@ -156,7 +158,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       {applyOpen && <ApplySheet user={user} onClose={() => setApplyOpen(false)} onDone={(u) => { setUser(u); toast('Application sent'); }} />}
       {sellOpen && <SellSheet onClose={() => setSellOpen(false)} onPick={pickSell} />}
       {onboard && <Onboarding toast={toast} onClose={() => setOnboard(null)} onDone={(u) => { setUser(u); const k = onboard; setOnboard(null); toast('You can sell now'); openSell(k); }} />}
-      {roomId && <Room key={roomId} id={roomId} user={user} toast={toast} autoStart={autoStream} onBack={closeRoom} onSwitch={(nid) => setRoomId(nid)} onPay={() => fromRoom('orders')} onCart={() => fromRoom('cart')} onSeller={(id) => fromRoom('seller', { id })} onChat={(id, n) => fromRoom('chat', { id, peerName: n })} />}
+      {roomId && <Room key={roomId} id={roomId} user={user} toast={toast} autoStart={autoStream} autoAi={autoAi} onBack={closeRoom} onSwitch={(nid) => setRoomId(nid)} onPay={() => fromRoom('orders')} onCart={() => fromRoom('cart')} onSeller={(id) => fromRoom('seller', { id })} onChat={(id, n) => fromRoom('chat', { id, peerName: n })} />}
       <LiveBar roomOpen={!!roomId} onReturn={openRoom} />
       {msg && <div className="toast" role="status" style={page ? { bottom: 'calc(var(--safe-bottom) + 90px)' } : undefined}>{msg}</div>}
     </>

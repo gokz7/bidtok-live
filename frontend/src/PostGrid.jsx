@@ -1,13 +1,68 @@
-import { useState } from 'react';
-import { Heart, Play, Film, Flag } from 'lucide-react';
-import { mediaUrl } from './api.js';
+import { useEffect, useRef, useState } from 'react';
+import { Heart, Play, Film, Flag, Send } from 'lucide-react';
+import { api, mediaUrl } from './api.js';
+import AiHostStage, { AvatarFace, AVATARS, guessLang } from './AiHost.jsx';
 import { Sheet, Empty, ago, money } from './ui.jsx';
 import { ReportSheet } from './Moderation.jsx';
+
+
+// the comments under a post (and the AI avatar's replies, which arrive a moment after a comment is sent)
+function PostComments({ post, toast, onAiReply }) {
+  const [list, setList] = useState(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [rep, setRep] = useState(null);
+  const seen = useRef(new Set());
+  const load = async (announce) => {
+    try {
+      const r = await api.get(`/api/posts/${post.id}/comments`);
+      if (announce) { const fresh = r.comments.filter((c) => c.ai && !seen.current.has(c.id)); if (fresh.length) onAiReply?.(fresh[fresh.length - 1]); }
+      r.comments.forEach((c) => seen.current.add(c.id));
+      setList(r.comments);
+    } catch { setList((l) => l || []); }
+  };
+  useEffect(() => { load(false); }, [post.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const send = async (e) => {
+    e.preventDefault();
+    const t = text.trim(); if (!t) return;
+    setBusy(true);
+    try {
+      await api.post(`/api/posts/${post.id}/comments`, { text: t }); setText(''); await load(false);
+      if (post.ai) { setTimeout(() => load(true), 2500); setTimeout(() => load(true), 7000); }
+    } catch (e2) { toast?.(e2.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="pcm">
+      <b style={{ fontSize: 14 }}>Comments</b>
+      {list && list.length === 0 && <div className="mini" style={{ padding: '6px 0' }}>No comments yet.{post.ai ? ' Ask the AI host a question.' : ''}</div>}
+      {(list || []).map((c) => (
+        <div key={c.id} className="pcm-row">
+          <span style={{ flex: 1 }}><span className="who">@{c.username}</span>{c.ai ? <span className="pcm-ai">AI HOST</span> : null} {c.text}</span>
+          {!c.mine && !c.ai && toast && <button type="button" className="icon-btn" style={{ width: 28, height: 28, minWidth: 28 }} aria-label="Report comment" onClick={() => setRep(c.id)}><Flag size={14} /></button>}
+        </div>
+      ))}
+      <form className="pcm-form" onSubmit={send}>
+        <input className="input" placeholder={post.ai ? 'Ask about this product...' : 'Add a comment...'} maxLength={300} value={text} onChange={(e) => setText(e.target.value)} style={{ flex: 1 }} />
+        <button className="btn btn-accent" disabled={busy || !text.trim()} aria-label="Send comment"><Send size={16} /></button>
+      </form>
+      {rep && <ReportSheet kind="comment" id={rep} toast={toast} onClose={() => setRep(null)} />}
+    </div>
+  );
+}
+
+// an AI video post: the avatar plays the seller's script on this phone
+function AiPostPlayer({ post, say }) {
+  const [ai, setAi] = useState(null);
+  useEffect(() => { api.get(`/api/posts/${post.id}/ai-script`).then(setAi).catch(() => setAi(false)); }, [post.id]);
+  if (ai === false) return null;
+  return <div className="aipost">{ai ? <AiHostStage ai={ai} say={say} compact /> : <div className="sk" style={{ height: '100%' }} />}</div>;
+}
 
 // 3-column grid of a user's posts, like a TikTok profile. Tap one to view it.
 export default function PostGrid({ posts, onOpenLot, toast }) {
   const [open, setOpen] = useState(null);
   const [rep, setRep] = useState(null);
+  const [say, setSay] = useState(null);
   if (!posts) return <div className="pgrid">{[0, 1, 2].map((i) => <div key={i} className="sk" style={{ aspectRatio: '3 / 4' }} />)}</div>;
   if (posts.length === 0) return <Empty icon={Film} title="No videos yet" text="Posts and videos will show up here." />;
   return (
@@ -16,10 +71,12 @@ export default function PostGrid({ posts, onOpenLot, toast }) {
         {posts.map((p) => {
           const url = mediaUrl(p.mediaUrl);
           return (
-            <button key={p.id} className="pcell" onClick={() => setOpen(p)} aria-label="Open post">
+            <button key={p.id} className="pcell" onClick={() => { setSay(null); setOpen(p); }} aria-label="Open post">
               {url && p.mediaType === 'image' && <img src={url} alt="" loading="lazy" />}
               {url && p.mediaType === 'video' && <video src={url + '#t=0.1'} preload="metadata" muted playsInline />}
-              {!url && <span className="pe">{p.auction?.imageUrl ? <img src={mediaUrl(p.auction.imageUrl)} alt="" /> : (p.auction?.emoji || '\u{1F6CD}')}</span>}
+              {p.ai && <span className="pe ai" style={{ background: `radial-gradient(circle at 50% 30%, ${(AVATARS.find((x) => x.id === p.ai) || AVATARS[0]).bg[0]}, ${(AVATARS.find((x) => x.id === p.ai) || AVATARS[0]).bg[1]})` }}><AvatarFace id={p.ai} size={70} /></span>}
+              {p.ai && <span className="ptype"><Play size={12} fill="currentColor" /></span>}
+              {!url && !p.ai && <span className="pe">{p.auction?.imageUrl ? <img src={mediaUrl(p.auction.imageUrl)} alt="" /> : (p.auction?.emoji || '\u{1F6CD}')}</span>}
               {p.mediaType === 'video' && <span className="ptype"><Play size={12} fill="currentColor" /></span>}
               <span className="plikes"><Heart size={12} fill="currentColor" strokeWidth={0} /> {p.likes}</span>
             </button>
@@ -28,12 +85,14 @@ export default function PostGrid({ posts, onOpenLot, toast }) {
       </div>
       {open && (
         <Sheet onClose={() => setOpen(null)} footer={open.auction ? <button className="btn btn-accent" onClick={() => { setOpen(null); onOpenLot(open.auction.id); }}>{open.auction.kind === 'fixed' ? 'View product' : 'View lot'} · {money(open.auction.currentBid)}</button> : null}>
+          {open.ai && <AiPostPlayer post={open} say={say} />}
           {open.mediaUrl && (open.mediaType === 'video'
             ? <video className="pview" src={mediaUrl(open.mediaUrl)} controls autoPlay muted loop playsInline />
             : <img className="pview" src={mediaUrl(open.mediaUrl)} alt="" />)}
           <p style={{ margin: '12px 0 4px', lineHeight: 1.4 }}>{open.caption}</p>
           <div className="mini">{open.likes} like{open.likes === 1 ? '' : 's'} · {open.comments} comment{open.comments === 1 ? '' : 's'} · {ago(open.at)}</div>
           {!open.isMine && toast && <button type="button" className="del-btn" style={{ marginTop: 10, display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setRep(open.id)}><Flag size={14} /> Report this post</button>}
+          <PostComments post={open} toast={toast} onAiReply={(c) => setSay({ text: c.text, lang: guessLang(c.text), n: Date.now() })} />
         </Sheet>
       )}
       {rep && <ReportSheet kind="post" id={rep} toast={toast} onClose={() => setRep(null)} />}

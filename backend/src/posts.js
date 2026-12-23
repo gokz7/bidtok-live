@@ -8,15 +8,17 @@ const SELECT = `
     (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id AND c.removed = 0) AS comments,
     EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked,
     EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = p.user_id) AS following,
+    s.avatar AS ai_avatar,
     a.status AS a_status, a.kind AS a_kind, a.title AS a_title, a.emoji AS a_emoji, a.current_bid AS a_bid, a.image_url AS a_image
   FROM posts p
   JOIN users u ON u.id = p.user_id
-  LEFT JOIN auctions a ON a.id = p.auction_id`;
+  LEFT JOIN auctions a ON a.id = p.auction_id
+  LEFT JOIN ai_scripts s ON s.post_id = p.id`;
 
 function shape(r, me) {
   return {
     id: r.id, userId: r.user_id, username: r.username, paddle: paddle(r.user_id), isMine: r.user_id === me,
-    caption: r.caption, mediaUrl: r.media_url, mediaType: r.media_type, at: r.created_at,
+    caption: r.caption, ai: r.ai_avatar || null, mediaUrl: r.media_url, mediaType: r.media_type, at: r.created_at,
     likes: r.likes, comments: r.comments, liked: !!r.liked, following: !!r.following,
     auction: r.auction_id
       ? { id: r.auction_id, kind: r.a_kind, status: r.a_status, title: r.a_title, emoji: r.a_emoji, currentBid: r.a_bid, imageUrl: r.a_image }
@@ -70,9 +72,10 @@ export async function toggleLike(me, postId) {
   return { liked: !had, count };
 }
 
+export { getPost as getPostForAi };
 export const listComments = (postId, me) =>
   db.all(
-    `SELECT c.id, c.text, c.created_at AS "at", c.user_id AS "userId", (c.user_id = ?) AS mine, u.username
+    `SELECT c.id, c.text, c.created_at AS "at", c.user_id AS "userId", (c.user_id = ?) AS mine, c.ai, u.username
      FROM post_comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ? AND c.removed = 0 ORDER BY c.id ASC LIMIT 100`,
     me, postId
   );

@@ -344,6 +344,12 @@ CREATE TABLE IF NOT EXISTS ai_hosts (
   avatar TEXT NOT NULL, primary_lang TEXT NOT NULL DEFAULT 'en', pitch TEXT NOT NULL DEFAULT '{}', faq TEXT NOT NULL DEFAULT '[]',
   enabled INTEGER NOT NULL DEFAULT 1, updated_at BIGINT NOT NULL
 );
+ALTER TABLE ai_hosts ADD COLUMN IF NOT EXISTS info TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS ai_scripts (
+  post_id INTEGER PRIMARY KEY REFERENCES posts(id), avatar TEXT NOT NULL, primary_lang TEXT NOT NULL DEFAULT 'en',
+  script TEXT NOT NULL DEFAULT '{}', info TEXT NOT NULL DEFAULT '', faq TEXT NOT NULL DEFAULT '[]'
+);
+ALTER TABLE post_comments ADD COLUMN IF NOT EXISTS ai INTEGER NOT NULL DEFAULT 0;
 `;
 
 // Create tables on startup (safe to run every time).

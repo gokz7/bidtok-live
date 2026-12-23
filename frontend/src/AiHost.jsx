@@ -133,7 +133,17 @@ export function AvatarFace({ id = 'nova', open = 0, size = 160 }) {
 }
 
 // ---------- the stage a viewer sees ----------
-export default function AiHostStage({ ai, say, isHost, onSettings }) {
+export function guessLang(t) {
+  const s = String(t || '');
+  if (/[\u0900-\u097F]/.test(s)) return 'hi';
+  if (/[\u0B80-\u0BFF]/.test(s)) return 'ta';
+  if (/[\u0C00-\u0C7F]/.test(s)) return 'te';
+  if (/[\u0D00-\u0D7F]/.test(s)) return 'ml';
+  if (/[\u0C80-\u0CFF]/.test(s)) return 'kn';
+  return 'en';
+}
+
+export default function AiHostStage({ ai, say, isHost, onSettings, compact }) {
   const info = AVATARS.find((x) => x.id === ai.avatar) || AVATARS[0];
   const have = useMemo(() => LANG_LIST.map(([k]) => k).filter((k) => ai.pitch[k]), [ai.pitch]);
   const [lang, setLang] = useState(() => {
@@ -178,8 +188,10 @@ export default function AiHostStage({ ai, say, isHost, onSettings }) {
   useEffect(() => {
     if (!say) return;
     const f = say.faqId ? ai.faq.find((x) => x.id === say.faqId) : null;
-    const text = f ? (f.a[lang] || f.a[ai.primary] || Object.values(f.a)[0]) : ASK_SELLER[lang] || ASK_SELLER.en;
-    const al = f ? (f.a[lang] ? lang : f.a[ai.primary] ? ai.primary : Object.keys(f.a)[0]) : lang;
+    let text, al;
+    if (say.text) { text = say.text; al = say.lang || guessLang(say.text); } // written by the AI model
+    else if (f) { text = f.a[lang] || f.a[ai.primary] || Object.values(f.a)[0]; al = f.a[lang] ? lang : f.a[ai.primary] ? ai.primary : Object.keys(f.a)[0]; }
+    else { text = ASK_SELLER[lang] || ASK_SELLER.en; al = lang; }
     const my = ++epoch.current;
     setCaption(text);
     (async () => {
@@ -197,7 +209,7 @@ export default function AiHostStage({ ai, say, isHost, onSettings }) {
   }, []);
 
   return (
-    <div className="aih" style={{ background: `radial-gradient(circle at 50% 30%, ${info.bg[0]}, ${info.bg[1]})` }}>
+    <div className={'aih' + (compact ? ' compact' : '')} style={{ background: `radial-gradient(circle at 50% 30%, ${info.bg[0]}, ${info.bg[1]})` }}>
       <span className="badge aih-tag">AI HOST</span>
       <div className="aih-langs">
         {have.length > 1 && have.map((l) => <button key={l} className={'aih-lang' + (l === lang ? ' on' : '')} onClick={() => pick(l)}>{LANG_NAME[l]}</button>)}
