@@ -23,6 +23,12 @@ function PostComments({ post, toast, onAiReply }) {
     } catch { setList((l) => l || []); }
   };
   useEffect(() => { load(false); }, [post.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // While the post is open, new AI answers (to anyone's question) appear and the avatar says them out loud.
+  useEffect(() => {
+    if (!post.ai) return undefined;
+    const t = setInterval(() => { if (!document.hidden) load(true); }, 6000);
+    return () => clearInterval(t);
+  }, [post.id, post.ai]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = async (e) => {
     e.preventDefault();
     const t = text.trim(); if (!t) return;
@@ -35,7 +41,7 @@ function PostComments({ post, toast, onAiReply }) {
   return (
     <div className="pcm">
       <b style={{ fontSize: 14 }}>Comments</b>
-      {list && list.length === 0 && <div className="mini" style={{ padding: '6px 0' }}>No comments yet.{post.ai ? ' Ask the AI host a question.' : ''}</div>}
+      {list && list.length === 0 && <div className="mini" style={{ padding: '6px 0' }}>No comments yet.{post.ai ? (post.isMine ? ' When viewers ask questions, your AI host answers here and in the video.' : ' Ask the AI host a question.') : ''}</div>}
       {(list || []).map((c) => (
         <div key={c.id} className="pcm-row">
           <span style={{ flex: 1 }}><span className="who">@{c.username}</span>{c.ai ? <span className="pcm-ai">AI HOST</span> : null} {c.text}</span>
@@ -43,7 +49,7 @@ function PostComments({ post, toast, onAiReply }) {
         </div>
       ))}
       <form className="pcm-form" onSubmit={send}>
-        <input className="input" placeholder={post.ai ? 'Ask about this product...' : 'Add a comment...'} maxLength={300} value={text} onChange={(e) => setText(e.target.value)} style={{ flex: 1 }} />
+        <input className="input" placeholder={post.ai ? (post.isMine ? 'Write a comment as the seller...' : 'Ask about this product...') : 'Add a comment...'} maxLength={300} value={text} onChange={(e) => setText(e.target.value)} style={{ flex: 1 }} />
         <button className="btn btn-accent" disabled={busy || !text.trim()} aria-label="Send comment"><Send size={16} /></button>
       </form>
       {rep && <ReportSheet kind="comment" id={rep} toast={toast} onClose={() => setRep(null)} />}

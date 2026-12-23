@@ -83,4 +83,14 @@ const after = (await call('GET', '/api/auctions', B1.t)).data.auctions.find((a) 
 check('a room with the AI host on is flagged aiHost in the list', r.status === 200 && after.aiHost === true && after.streaming === false, r.status + ' ' + JSON.stringify(after.aiHost));
 const other = (await call('GET', '/api/auctions', B1.t)).data.auctions.find((a) => a.id !== lot2.id && a.kind === 'fixed');
 check('other rooms are not flagged', other && other.aiHost === false);
+
+// ---- greetings and thanks are answered by code, without spending AI quota
+r = await call('POST', '/api/ai-posts', S.t, { avatar: 'meena', caption: 'greet', script: { en: 'Hello, this is a short script about our product.' } }); const gp = r.data.post;
+const gcm = async () => (await call('GET', `/api/posts/${gp.id}/comments`, B1.t)).data.comments;
+await call('POST', `/api/posts/${gp.id}/comments`, B1.t, { text: 'hi' }); await wait(800);
+check('"hi" gets a friendly AI greeting', (await gcm()).some((c) => c.ai && /AI host/.test(c.text)));
+await call('POST', `/api/posts/${gp.id}/comments`, B2.t, { text: '\u0BB5\u0BA3\u0B95\u0BCD\u0B95\u0BAE\u0BCD' }); await wait(800);
+check('a Tamil greeting gets the Tamil reply', (await gcm()).some((c) => c.ai && /\u0BB5\u0BA3\u0B95\u0BCD\u0B95\u0BAE\u0BCD! /.test(c.text)));
+await call('POST', `/api/posts/${gp.id}/comments`, B1.t, { text: 'thanks' }); await wait(800);
+check('"thanks" gets a reply', (await gcm()).some((c) => c.ai && /welcome/i.test(c.text)));
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED'); process.exit(failed ? 1 : 0);

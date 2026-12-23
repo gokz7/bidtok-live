@@ -213,6 +213,18 @@ export async function getAiScript(postId) {
 
 const postCool = new Map(); // postId -> [timestamps of AI replies], keeps replies to a few per minute
 // Called after someone comments on an AI post. Writes the avatar's reply as a comment (flagged ai) from the post owner's account.
+// Friendly one-liners for "hi" and "thanks", so the avatar is not silent on those and no AI quota is spent on them.
+const GREET = /^\s*(hi+|hello+|hey+|hii+|namaste|namaskar|vanakkam|namaskaram|namaskara|good (morning|evening|afternoon)|\u0928\u092E\u0938\u094D\u0924\u0947|\u0BB5\u0BA3\u0B95\u0BCD\u0B95\u0BAE\u0BCD|\u0C28\u0C2E\u0C38\u0C4D\u0C15\u0C3E\u0C30\u0C02|\u0D28\u0D2E\u0D38\u0D4D\u0D15\u0D3E\u0D30\u0D02|\u0CA8\u0CAE\u0CB8\u0CCD\u0C95\u0CBE\u0CB0)\s*[!.]*\s*$/i;
+const THANKS = /^\s*(thanks?( you)?|thank u|thx|ty|nandri|dhanyavad|shukriya|\u0928\u094D\u092F\u0935\u093E\u0926|\u0BA8\u0BA9\u0BCD\u0BB1\u0BBF)\s*[!.]*\s*$/i;
+const GREET_REPLY = {
+  en: 'Hi! I am the AI host. Ask me anything about this product, like price, size or delivery.',
+  hi: '\u0928\u092E\u0938\u094D\u0924\u0947! \u092E\u0948\u0902 AI \u0939\u094B\u0938\u094D\u091F \u0939\u0942\u0901\u0964 \u0907\u0938 \u092A\u094D\u0930\u094B\u0921\u0915\u094D\u091F \u0915\u0947 \u092C\u093E\u0930\u0947 \u092E\u0947\u0902 \u0915\u0941\u091B \u092D\u0940 \u092A\u0942\u091B\u093F\u090F\u0964',
+  ta: '\u0BB5\u0BA3\u0B95\u0BCD\u0B95\u0BAE\u0BCD! \u0BA8\u0BBE\u0BA9\u0BCD AI \u0BB9\u0BCB\u0BB8\u0BCD\u0B9F\u0BCD. \u0B87\u0BA8\u0BCD\u0BA4 \u0BAA\u0BCA\u0BB0\u0BC1\u0BB3\u0BCD \u0BAA\u0BB1\u0BCD\u0BB1\u0BBF \u0B8E\u0BA4\u0BC8\u0BAF\u0BC1\u0BAE\u0BCD \u0B95\u0BC7\u0BB3\u0BC1\u0B99\u0BCD\u0B95\u0BB3\u0BCD.',
+  te: '\u0C28\u0C2E\u0C38\u0C4D\u0C15\u0C3E\u0C30\u0C02! \u0C28\u0C47\u0C28\u0C41 AI \u0C39\u0C4B\u0C38\u0C4D\u0C1F\u0C4D. \u0C08 \u0C09\u0C24\u0C4D\u0C2A\u0C24\u0C4D\u0C24\u0C3F \u0C17\u0C41\u0C30\u0C3F\u0C02\u0C1A\u0C3F \u0C0F\u0C26\u0C48\u0C28\u0C3E \u0C05\u0C21\u0C17\u0C02\u0C21\u0C3F.',
+  ml: '\u0D28\u0D2E\u0D38\u0D4D\u0D15\u0D3E\u0D30\u0D02! \u0D1E\u0D3E\u0D7B AI \u0D39\u0D4B\u0D38\u0D4D\u0D31\u0D4D\u0D31\u0D4D \u0D06\u0D23\u0D4D. \u0D08 \u0D09\u0D7D\u0D2A\u0D4D\u0D2A\u0D28\u0D4D\u0D28\u0D24\u0D4D\u0D24\u0D46\u0D15\u0D4D\u0D15\u0D41\u0D31\u0D3F\u0D1A\u0D4D\u0D1A\u0D4D \u0D0E\u0D28\u0D4D\u0D24\u0D41\u0D02 \u0D1A\u0D4B\u0D26\u0D3F\u0D15\u0D4D\u0D15\u0D42.',
+  kn: '\u0CA8\u0CAE\u0CB8\u0CCD\u0C95\u0CBE\u0CB0! \u0CA8\u0CBE\u0CA8\u0CC1 AI \u0CB9\u0CCB\u0CB8\u0CCD\u0C9F\u0CCD. \u0C88 \u0CB5\u0CB8\u0CCD\u0CA4\u0CC1\u0CB5\u0CBF\u0CA8 \u0CAC\u0C97\u0CCD\u0C97\u0CC6 \u0CAF\u0CBE\u0CB5\u0CC1\u0CA6\u0CA8\u0CCD\u0CA8\u0CC1 \u0C95\u0CC7\u0CB3\u0CBF.',
+};
+const THANKS_REPLY = { en: 'You are welcome! Ask me if you have any other question.' };
 export async function replyToComment(postId, commenterId, text) {
   const r = await db.get('SELECT s.*, p.user_id AS owner FROM ai_scripts s JOIN posts p ON p.id = s.post_id WHERE s.post_id = ? AND p.removed = 0', postId);
   if (!r || r.owner === commenterId) return null;
@@ -222,7 +234,9 @@ export async function replyToComment(postId, commenterId, text) {
   postCool.set(postId, [...recent, now]);
   const faq = parse(r.faq, []);
   let reply = null;
-  const hit = matchFaq(faq, text);
+  if (GREET.test(text)) reply = GREET_REPLY[detectLang(text)] || GREET_REPLY.en;
+  else if (THANKS.test(text)) reply = THANKS_REPLY.en;
+  const hit = reply ? null : matchFaq(faq, text);
   if (hit) { const l = pickLang(hit.a, detectLang(text), r.primary_lang); reply = hit.a[l]; }
   if (!reply) {
     const post = await db.get('SELECT caption, auction_id FROM posts WHERE id = ?', postId);
