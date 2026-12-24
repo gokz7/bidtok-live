@@ -117,18 +117,22 @@ export async function seed({ reset = false } = {}) {
   return true;
 }
 
-// The "Demo Buyer" login: a real buyer-only account (no selling tools). Idempotent, so it also appears on a database that was seeded long ago.
+// The buyer-only demo logins (Buyer 1 and Buyer 2): real buyer accounts with no selling tools. Idempotent, so they also appear on a database seeded long ago.
+const DEMO_BUYERS = [['shopper_demo', 'shopper@demo.com', 'Demo Buyer 1'], ['shopper_demo2', 'shopper2@demo.com', 'Demo Buyer 2']];
 export async function ensureDemoBuyer() {
-  const email = 'shopper@demo.com';
-  if (await db.get('SELECT 1 AS x FROM users WHERE email = ?', email)) return false;
   if ((await db.get('SELECT COUNT(*) AS n FROM users')).n === 0) return false;
-  const now = Date.now();
-  const id = await db.insert('INSERT INTO users (username, email, password_hash, role, created_at) VALUES (?,?,?,?,?)', 'shopper_demo', email, bcrypt.hashSync(PASSWORD, 10), 'buyer', now);
-  await db.run('INSERT INTO addresses (user_id, name, phone, line1, line2, city, state, pincode, is_default, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-    id, 'Demo Buyer', '9876543210', '12 Demo Street, Anna Nagar', 'Near the park', 'Chennai', 'Tamil Nadu', '600040', true, now);
-  for (const f of ['seller@demo.com', 'pokepulls@demo.com']) {
-    const u = await db.get('SELECT id FROM users WHERE email = ?', f);
-    if (u) await db.run('INSERT INTO follows (follower_id, following_id) VALUES (?,?) ON CONFLICT DO NOTHING', id, u.id);
+  let made = false;
+  for (const [username, email, name] of DEMO_BUYERS) {
+    if (await db.get('SELECT 1 AS x FROM users WHERE email = ?', email)) continue;
+    const now = Date.now();
+    const id = await db.insert('INSERT INTO users (username, email, password_hash, role, created_at) VALUES (?,?,?,?,?)', username, email, bcrypt.hashSync(PASSWORD, 10), 'buyer', now);
+    await db.run('INSERT INTO addresses (user_id, name, phone, line1, line2, city, state, pincode, is_default, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      id, name, '9876543210', '12 Demo Street, Anna Nagar', 'Near the park', 'Chennai', 'Tamil Nadu', '600040', true, now);
+    for (const f of ['seller@demo.com', 'pokepulls@demo.com']) {
+      const u = await db.get('SELECT id FROM users WHERE email = ?', f);
+      if (u) await db.run('INSERT INTO follows (follower_id, following_id) VALUES (?,?) ON CONFLICT DO NOTHING', id, u.id);
+    }
+    made = true;
   }
-  return true;
+  return made;
 }

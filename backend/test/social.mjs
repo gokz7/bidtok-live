@@ -95,6 +95,10 @@ const DB_ = await call('POST', '/api/auth/login', null, { email: 'shopper@demo.c
 check('the Demo Buyer login works and is a buyer', DB_.status === 200 && DB_.data.user.role === 'buyer', JSON.stringify(DB_.data).slice(0, 120));
 r = await call('GET', '/api/sell/options', DB_.data.token); check('the Demo Buyer cannot sell', r.status === 403);
 r = await call('GET', '/api/me/following', DB_.data.token); check('the Demo Buyer already follows sellers', r.data.sellers.length === 2, JSON.stringify(r.data.sellers));
+const DB2 = await call('POST', '/api/auth/login', null, { email: 'shopper2@demo.com', password: 'demo1234' });
+check('the second Demo Buyer works and is a buyer', DB2.status === 200 && DB2.data.user.role === 'buyer');
+const DS2 = await call('POST', '/api/auth/login', null, { email: 'pokepulls@demo.com', password: 'demo1234' });
+check('the second Demo Seller works and is a seller', DS2.status === 200 && DS2.data.user.role === 'seller');
 // the buyer hub: sellers I follow and what they have on sale
 const fol = await call('GET', '/api/me/following', buyer.t);
 check('following hub lists followed sellers', fol.status === 200 && Array.isArray(fol.data.sellers) && fol.data.sellers.length > 0, JSON.stringify(fol.data).slice(0, 200));
