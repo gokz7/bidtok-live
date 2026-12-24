@@ -150,13 +150,15 @@ export function Money({ value, onChange, placeholder, max = 1000000, ...p }) {
 }
 
 // Upload photos/videos from the gallery or the camera. First item is the main one; reorder and remove.
-export function MediaPicker({ media, onChange, max = 10, single, toast }) {
+export function MediaPicker({ media, onChange, max = 10, single, toast, onPhoto }) {
   const [busy, setBusy] = useState(0);
   const pick = useRef(null), cam = useRef(null);
   async function add(files) {
     const list = [...files].slice(0, single ? 1 : max - media.length);
     if (!list.length) return;
     setBusy(list.length);
+    const firstImg = list.find((x) => x.type.startsWith('image/'));
+    if (firstImg && onPhoto) onPhoto(firstImg); // lets the caller ask the AI about the photo while the upload runs
     const out = [];
     for (const f of list) {
       try { out.push((await uploadMedia(f)).url); } catch (e) { toast(e.message); }

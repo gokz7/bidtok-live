@@ -124,7 +124,7 @@ export async function geminiSpeech({ text, avatar }) {
 }
 
 // Generic structured call used by the admin "Ask Me!" page: returns the parsed JSON object, or null on any failure.
-export async function geminiJson({ system, user, schema, maxTokens = 400 }) {
+export async function geminiJson({ system, user, schema, maxTokens = 400, image = null }) {
   if (!geminiOn()) return null;
   const now = Date.now();
   calls = calls.filter((t) => now - t < 60_000);
@@ -140,7 +140,7 @@ export async function geminiJson({ system, user, schema, maxTokens = 400 }) {
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text: user }] }],
+        contents: [{ role: 'user', parts: [...(image ? [{ inlineData: { mimeType: image.mime, data: image.data } }] : []), { text: user }] }],
         generationConfig: { temperature: 0, maxOutputTokens: maxTokens, responseMimeType: 'application/json', responseSchema: schema },
       }),
     });

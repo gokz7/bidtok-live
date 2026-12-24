@@ -16,6 +16,19 @@ http.createServer((req, res) => {
     }
     const prompt = j.contents?.[0]?.parts?.[0]?.text || '';
     const sys = j.systemInstruction?.parts?.[0]?.text || '';
+    if (sys.startsWith('You look at ONE product photo')) { // photo suggestions
+      const textPart = j.contents?.[0]?.parts?.find((x) => x.text)?.text || '';
+      const hint = (textPart.match(/hint \(may be empty\): \"\"\"([\s\S]*?)\"\"\"/) || [])[1] || '';
+      const hasImage = !!j.contents?.[0]?.parts?.find((x) => x.inlineData?.data);
+      let out = { isProduct: true, category: 'Sneakers', condition: 'Like New', conditionSure: true, title: '**White** running sneakers', description: 'A pair of white running sneakers with a thick sole. The laces are intact and the upper looks clean.', confidence: 'high' };
+      if (!hasImage) out = { ...out, isProduct: false };
+      if (hint.includes('junk')) out = { ...out, category: 'Not a real category', condition: 'Mint' };
+      if (hint.includes('unsure')) out = { ...out, conditionSure: false };
+      if (hint.includes('phone')) out = { ...out, title: 'Call 9876543210 for price', description: 'Whatsapp me for the best price on these.' };
+      if (hint.includes('person')) out = { ...out, isProduct: false };
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] })); return;
+    }
     if (sys.startsWith('You route an admin')) { // Ask Me! step 1: which report?
       const ql = prompt.toLowerCase(); let out;
       if (ql.includes('brokenai')) { res.writeHead(500); res.end('oops'); return; }
