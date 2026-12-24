@@ -3,7 +3,7 @@ import { Logo } from '../ui.jsx';
 import { ChevronLeft, Check, Circle, Eye, EyeOff, User, UserPlus } from 'lucide-react';
 import { api, getConfig } from '../api.js';
 
-const DEMOS = [['Demo 1', 'seller@demo.com'], ['Demo 2', 'buyer1@demo.com'], ['Demo 3', 'buyer2@demo.com']];
+const DEMOS = [['Demo Seller', 'seller@demo.com'], ['Demo Buyer', 'shopper@demo.com']];
 
 function Password({ value, onChange, placeholder = 'Password', auto }) {
   const [show, setShow] = useState(false);

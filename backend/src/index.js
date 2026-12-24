@@ -11,7 +11,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 
 import { db, dbMode } from './db.js';
-import { seed } from './seed.js';
+import { seed, ensureDemoBuyer } from './seed.js';
 import { sendMail, mailEnabled, resetEmail } from './mail.js';
 import { setPing } from './notify.js';
 import { listAddresses, addAddress, setDefault, deleteAddress, deliveryFor } from './addresses.js';
@@ -55,6 +55,7 @@ const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(here, '..', 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 await seed(); // only seeds when the database is empty
+await ensureDemoBuyer(); // the buyer-only demo login (also added to databases seeded before it existed)
 await cx.initCategories();
 await cx.initSettings();
 await ct.initContent();

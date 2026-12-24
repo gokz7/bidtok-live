@@ -91,6 +91,10 @@ r = await call('POST', '/api/seller/onboarding', nb, { type: 'individual', reven
 r = await call('POST', '/api/addresses', nb, { name: 'New Seller', phone: '9876543210', line1: '5 Test Road', city: 'Chennai', state: 'Tamil Nadu', pincode: '600001', kind: 'return' }); check('buyer adds a return address', r.status === 200, JSON.stringify(r.data));
 r = await call('POST', '/api/seller/onboarding', nb, { type: 'individual', revenue: 'none', hours: '1-2' }); check('onboarding turns the buyer into a seller', r.status === 200 && r.data.role === 'seller', JSON.stringify(r.data));
 r = await call('GET', '/api/sell/options', nb); check('the upgraded account can sell', r.status === 200);
+const DB_ = await call('POST', '/api/auth/login', null, { email: 'shopper@demo.com', password: 'demo1234' });
+check('the Demo Buyer login works and is a buyer', DB_.status === 200 && DB_.data.user.role === 'buyer', JSON.stringify(DB_.data).slice(0, 120));
+r = await call('GET', '/api/sell/options', DB_.data.token); check('the Demo Buyer cannot sell', r.status === 403);
+r = await call('GET', '/api/me/following', DB_.data.token); check('the Demo Buyer already follows sellers', r.data.sellers.length === 2, JSON.stringify(r.data.sellers));
 // the buyer hub: sellers I follow and what they have on sale
 const fol = await call('GET', '/api/me/following', buyer.t);
 check('following hub lists followed sellers', fol.status === 200 && Array.isArray(fol.data.sellers) && fol.data.sellers.length > 0, JSON.stringify(fol.data).slice(0, 200));
