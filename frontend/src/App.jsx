@@ -115,7 +115,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       {page?.name === 'cart' && <Cart onBack={back} onOpen={openRoom} onOrders={() => swap('orders')} onAddress={() => nav('address')} toast={toast} />}
       {page?.name === 'saved' && <Saved onBack={back} onOpen={openRoom} toast={toast} />}
       {(page?.name === 'orders' || page?.name === 'sales') && <Orders key={page.name + (page.startTab || '')} user={user} startSales={page.name === 'sales'} startTab={page.startTab} onBack={back} onOpen={openRoom} onAddress={() => nav('address')} toast={toast} />}
-      {page?.name === 'listing' && <ListingWizard key={page.id || 'new'} id={page.id} toast={toast} onClose={back} onDone={() => back()} />}
+      {page?.name === 'listing' && <ListingWizard key={page.id || 'new'} id={page.id} toast={toast} onClose={back} onDone={(l, avatarLot) => { back(); if (avatarLot) nav('post', { lot: avatarLot }); }} />}
       {page?.name === 'showwiz' && <ShowWizard key={page.id || 'new'} id={page.id} toast={toast} onDone={back} />}
       {page?.name === 'hub' && <SellerHub onBack={back} nav={nav} onOpen={openRoom} onStartShow={startShow} onOpenShow={openShow} toast={toast} startTab={page.tab} />}
       {page?.name === 'dashboard' && <Dashboard onBack={back} onOpen={openRoom} onSales={() => nav('sales')} toast={toast} />}
@@ -132,7 +132,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       )}
       {page?.name === 'post' && (
         <div className="app flush"><PageHead title="Create a post" onBack={back} />
-          <Composer user={user} toast={toast} onClose={back} onPosted={() => { back(); setTab('discover'); toast('Posted'); }} />
+          <Composer aiOnly lot0={page.lot} user={user} toast={toast} onClose={back} onPosted={() => { back(); setTab('discover'); toast('Posted'); }} />
         </div>
       )}
       {page?.name === 'chat' && <Chat key={page.id} me={user.id} peerId={page.id} peerName={page.peerName} onBack={back} toast={toast} />}

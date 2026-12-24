@@ -6,13 +6,13 @@ import MediaPicker from '../Media.jsx';
 import AiPostForm from '../AiPostForm.jsx';
 import { ReportSheet } from '../Moderation.jsx';
 
-export function Composer({ user, toast, onPosted, onClose }) {
+export function Composer({ user, toast, onPosted, onClose, aiOnly, lot0 }) {
   const [caption, setCaption] = useState('');
   const [file, setFile] = useState(null);
   const [lots, setLots] = useState([]);
   const [lot, setLot] = useState('');
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState('media'); // media | ai
+  const [mode, setMode] = useState(aiOnly ? 'ai' : 'media'); // media | ai
 
   useEffect(() => {
     if (user.role !== 'seller') return;
@@ -36,12 +36,12 @@ export function Composer({ user, toast, onPosted, onClose }) {
 
   return (
     <form className="composer" onSubmit={submit}>
-      <div className="row-between"><b>New post</b><button type="button" className="link" onClick={onClose}>Cancel</button></div>
-      <div className="seg" style={{ marginTop: 10 }}>
+      <div className="row-between"><b>{aiOnly ? 'Sell with an AI avatar' : 'New post'}</b><button type="button" className="link" onClick={onClose}>Cancel</button></div>
+      {!aiOnly && <div className="seg" style={{ marginTop: 10 }}>
         <button type="button" className={mode === 'media' ? 'on' : ''} onClick={() => setMode('media')}>Photo / video</button>
         <button type="button" className={mode === 'ai' ? 'on' : ''} onClick={() => setMode('ai')}>AI avatar video</button>
-      </div>
-      {mode === 'ai' ? <AiPostForm lots={lots} toast={toast} onPosted={onPosted} /> : <>
+      </div>}
+      {mode === 'ai' ? <AiPostForm lots={lots} lot0={lot0} toast={toast} onPosted={onPosted} /> : <>
       <MediaPicker file={file} onChange={setFile} accept="image/*,video/*" label="Add photo or video" />
       <textarea className="input" rows={3} maxLength={300} placeholder="Write a caption..." value={caption} onChange={(e) => setCaption(e.target.value)} style={{ marginTop: 10, resize: 'none' }} />
       {lots.length > 0 && (

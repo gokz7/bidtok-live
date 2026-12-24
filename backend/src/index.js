@@ -36,7 +36,7 @@ import { listProfiles, addProfile, saveListing, getListing, listListings, publis
 import { isAdminEmail, adminOnly, stats as adminStats, users as adminUsers, adminShows, adminListings, adminOrders, removeAuction, takedownShow, setSuspended, clearAll } from './admin.js';
 import * as cx from './console.js'
 import * as askme from './askme.js'
-import { suggestFromPhoto } from './suggest.js'
+import { suggestFromPhoto, draftPitch } from './suggest.js'
 import { geminiOn } from './gemini.js'
 import * as ct from './content.js';
 import * as ai from './ai.js';
@@ -553,6 +553,7 @@ const sellerOnly = (req) => { if (req.user.role !== 'seller') throw new HttpErro
 const media = (u) => cleanUrl(u);
 const sid = (req) => { const n = Number(req.params.id); if (!Number.isInteger(n) || n < 1) throw new HttpError(400, 'Bad id'); return n; };
 app.post('/api/sell/suggest', auth, rateLimit('suggest', 12, 60_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return suggestFromPhoto(req.body?.image, req.body?.hint); }));
+app.post('/api/sell/ai-script', auth, rateLimit('aiscript', 10, 60_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return draftPitch(req.body?.facts, req.body?.langs); }));
 app.get('/api/sell/options', auth, h(async (req) => { sellerOnly(req); return { categories: CATEGORIES, conditions: CONDITIONS, tags: SUGGESTED_TAGS, profiles: await listProfiles(req.user.id) }; }));
 app.post('/api/shipping-profiles', auth, rateLimit('sp', 20, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return addProfile(req.user.id, req.body || {}); }));
 app.get('/api/listings', auth, h(async (req) => { sellerOnly(req); return { listings: await listListings(req.user.id, req.query.status === 'draft' || req.query.status === 'published' ? req.query.status : null) }; }));

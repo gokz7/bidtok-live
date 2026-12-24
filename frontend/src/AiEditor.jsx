@@ -1,14 +1,27 @@
 import { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, Sparkles } from 'lucide-react';
+import { api } from './api.js';
 import { AvatarFace, AVATARS, LANG_LIST, LANG_NAME } from './AiHost.jsx';
 
 export const blankFaq = () => ({ q: {}, a: {}, kw: '' });
 
 // The shared form body: avatar, language tabs, script, extra details and questions.
 // v = { avatar, pitch, faq, info }; call onChange with the new value. `lang` starts on the first language that has text.
-export default function AiEditor({ v, onChange, scriptTitle = 'What should it say?', startLang = 'en' }) {
+export default function AiEditor({ v, onChange, scriptTitle = 'What should it say?', startLang = 'en', facts = '', toast }) {
   const [lang, setLang] = useState(startLang);
+  const [drafting, setDrafting] = useState(false);
+  const [aiLangs, setAiLangs] = useState([]); // languages whose script was written by the AI and not edited since
   const set = (patch) => onChange({ ...v, ...patch });
+  // "Write it for me": the AI drafts the spoken script for the open language from the product facts. Only offered while that script is empty.
+  const draft = async () => {
+    setDrafting(true);
+    try {
+      const r = await api.post('/api/sell/ai-script', { facts: [facts, v.info].filter(Boolean).join('\n'), langs: [lang] });
+      if (r.ok && r.pitch[lang]) { set({ pitch: { ...v.pitch, [lang]: r.pitch[lang] } }); setAiLangs((a) => [...new Set([...a, lang])]); }
+      else toast?.({ off: 'The AI is not switched on for this site.', busy: 'The AI is busy right now. Please write it yourself.' }[r.reason] || 'The AI could not write this one. Please write it yourself.');
+    } catch (e) { toast?.(e.message); }
+    setDrafting(false);
+  };
   const filled = (l) => !!(v.pitch[l] || '').trim();
   const setF = (i, k, val) => set({ faq: v.faq.map((f, j) => (j !== i ? f : k === 'kw' ? { ...f, kw: val } : { ...f, [k]: { ...f[k], [lang]: val } })) });
   return (
@@ -28,8 +41,9 @@ export default function AiEditor({ v, onChange, scriptTitle = 'What should it sa
       </div>
       <p className="mini" style={{ margin: '6px 0 0' }}>Write in at least one language. Add more to reach more viewers; each viewer hears their own language, or your first one if theirs is missing.</p>
 
-      <div className="sec-title" style={{ marginTop: 16 }}>3. {scriptTitle} ({LANG_NAME[lang]})</div>
-      <textarea className="input" rows={6} maxLength={1200} value={v.pitch[lang] || ''} onChange={(e) => set({ pitch: { ...v.pitch, [lang]: e.target.value } })} placeholder="Describe the product: material, size, condition, what is included, delivery. Use short sentences." />
+      <div className="sec-title" style={{ marginTop: 16 }}>3. {scriptTitle} ({LANG_NAME[lang]}){aiLangs.includes(lang) && <span className="aitag" title="Written by AI. Please read it and change anything that is not right.">AI suggested</span>}</div>
+      {!(v.pitch[lang] || '').trim() && facts.trim().length >= 5 && <button type="button" className="btn btn-ghost btn-sm" style={{ marginBottom: 8 }} disabled={drafting} onClick={draft}><Sparkles size={15} /> {drafting ? 'Writing...' : `Write it for me in ${LANG_NAME[lang]}`}</button>}
+      <textarea className="input" rows={6} maxLength={1200} value={v.pitch[lang] || ''} onChange={(e) => { set({ pitch: { ...v.pitch, [lang]: e.target.value } }); setAiLangs((a) => a.filter((x) => x !== lang)); }} placeholder="Describe the product: material, size, condition, what is included, delivery. Use short sentences." />
       <div className="mini" style={{ textAlign: 'right' }}>{(v.pitch[lang] || '').length}/1200</div>
 
       <div className="sec-title" style={{ marginTop: 12 }}>4. Extra details for answering questions</div>

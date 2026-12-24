@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
-import { Video, Bot } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Video, Bot, Sparkles } from 'lucide-react';
+import { shrinkPhoto } from '../photoAI.js';
+import { AiTag } from './sell/kit.jsx';
 import { api, uploadMedia, getConfig } from '../api.js';
 import { CATEGORIES, CAT_EMOJI } from '../ui.jsx';
 import CatIcon from '../CatIcon.jsx';
@@ -22,7 +24,29 @@ export default function GoLive({ user, onCreated, toast }) {
   const [canCam, setCanCam] = useState(false);
   const [cam, setCam] = useState(true);
   useEffect(() => { getConfig().then((c) => setCanCam(!!c?.liveVideo)).catch(() => {}); }, []);
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const [aiKeys, setAiKeys] = useState([]); // fields the AI filled in from the photo; each tag goes away when the seller edits that field
+  const [aiNote, setAiNote] = useState('');
+  const edit = (patch) => { setF((x) => ({ ...x, ...patch })); setAiKeys((k) => k.filter((x) => !(x in patch))); };
+  const set = (k) => (e) => edit({ [k]: e.target.value });
+  const asked = useRef(false);
+  useEffect(() => { // the first photo: the AI suggests the item name, headline, category and condition (only for fields still empty)
+    if (!photo || asked.current || f.title.trim()) return;
+    asked.current = true; setAiNote('The AI is looking at your photo to suggest details...');
+    (async () => {
+      try {
+        const r = await api.post('/api/sell/suggest', { image: await shrinkPhoto(photo), hint: '' });
+        if (!r.ok) { setAiNote({ busy: 'The AI is busy right now. Please fill in the details yourself.', not_product: 'That photo does not look like a product.', unclear: 'I could not tell what this is from the photo.' }[r.reason] || ''); return; }
+        const put = {};
+        if (r.title) put.title = r.title;
+        if (r.description) put.subtitle = r.description.split(/(?<=[.!?])\s/)[0].slice(0, 80);
+        if (r.category && CATEGORIES.includes(r.category)) { put.category = r.category; put.emoji = CAT_EMOJI[r.category] || undefined; }
+        if (r.condition) put.condition = r.condition;
+        setF((x) => ({ ...x, ...Object.fromEntries(Object.entries(put).filter(([k, v]) => v && (k === 'category' || !x[k]))) }));
+        setAiKeys(Object.keys(put).filter((k) => k !== 'emoji'));
+        setAiNote(r.condition ? '' : 'The condition cannot be judged from a photo, so please fill it in yourself.');
+      } catch { setAiNote(''); }
+    })();
+  }, [photo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (user.role !== 'seller') {
     return (
@@ -62,28 +86,25 @@ export default function GoLive({ user, onCreated, toast }) {
         ? 'A normal shop listing: set a price and stock, and buyers can add it to the cart or buy it any time. You can also go live to show it off.'
         : 'Buyers bid against a countdown. The highest bid when the clock hits zero wins.'}</p>
 
-      <label className="label">Item</label>
+      <label className="label">Item{aiKeys.includes('title') && <AiTag />}</label>
       <input className="input" placeholder="e.g. Air Jordan 1 Chicago" value={f.title} onChange={set('title')} maxLength={80} />
-      <label className="label">Stream headline (optional)</label>
+      <label className="label">Stream headline (optional){aiKeys.includes('subtitle') && <AiTag />}</label>
       <input className="input" placeholder={fixed ? 'e.g. Live demo and unboxing' : 'e.g. Grail Sneaker Vault - ₹1 starts!'} value={f.subtitle} onChange={set('subtitle')} maxLength={80} />
 
       <label className="label">Product photo (optional)</label>
       <MediaPicker file={photo} onChange={setPhoto} accept="image/*" label="Add photo" />
+      {aiNote && <p className="mini" style={{ margin: '6px 0 0' }}><Sparkles size={13} style={{ verticalAlign: -2 }} /> {aiNote}</p>}
       <label className="label">Product video (optional, plays in the live room)</label>
       <MediaPicker file={video} onChange={setVideo} accept="video/mp4,video/webm,video/quicktime" label="Add video" video />
-      <button type="button" className={'camopt' + (canCam && cam ? ' on' : '')} disabled={!canCam} onClick={() => { setCam(!cam); if (!cam) setAi(false); }} aria-pressed={canCam && cam} style={canCam ? undefined : { opacity: 0.6 }}>
-        <span className="camic"><Video size={20} /></span>
-        <span className="grow"><b>Go live with camera</b><span className="mini">{!canCam ? 'Live video is not set up on this server (LiveKit keys missing). It works on the deployed site.' : fixed ? 'Start streaming this product from your camera right away' : 'Start streaming from your camera as soon as the auction opens'}</span></span>
-        <span className="tog" aria-hidden="true" />
-      </button>
-
-      {fixed && (
-        <button type="button" className={'camopt' + (ai ? ' on' : '')} onClick={() => { setAi(!ai); if (!ai) setCam(false); }} aria-pressed={ai}>
-          <span className="camic"><Bot size={20} /></span>
-          <span className="grow"><b>Present with an AI host</b><span className="mini">A cartoon avatar presents this product and answers buyer questions, in up to six Indian languages. You set it up right after listing.</span></span>
-          <span className="tog" aria-hidden="true" />
-        </button>
-      )}
+      <label className="label">How do you want to go live?</label>
+      <div className="seg" role="tablist">
+        <button type="button" role="tab" aria-selected={!ai} className={!ai ? 'on' : ''} onClick={() => { setAi(false); setCam(true); }}><Video size={15} style={{ verticalAlign: -3 }} /> On camera</button>
+        <button type="button" role="tab" aria-selected={ai} className={ai ? 'on' : ''} disabled={!fixed} onClick={() => { setAi(true); setCam(false); }}><Bot size={15} style={{ verticalAlign: -3 }} /> AI avatar</button>
+      </div>
+      <p className="mini" style={{ margin: '8px 0 0' }}>{ai
+        ? 'A cartoon or human-style avatar presents this product and answers buyer questions in up to six Indian languages. You set it up right after listing, and the AI can write the script for you.'
+        : !canCam ? 'Live video is not set up on this server (LiveKit keys missing). It works on the deployed site.'
+          : fixed ? 'You stream this product from your camera right away.' : 'You stream this auction from your camera right away.'}{!fixed && ' AI avatar is for shop products (fixed price), not auctions.'}</p>
 
       <label className="label">Icon (used when there is no photo)</label>
       <div className="emoji-pick">
@@ -92,15 +113,15 @@ export default function GoLive({ user, onCreated, toast }) {
         ))}
       </div>
 
-      <label className="label">Category</label>
+      <label className="label">Category{aiKeys.includes('category') && <AiTag />}</label>
       <div className="chips">
         {CATEGORIES.map((c) => (
-          <button type="button" key={c} className={'chip' + (f.category === c ? ' on' : '')} onClick={() => setF({ ...f, category: c, emoji: CAT_EMOJI[c] || f.emoji })}><CatIcon name={c} size={16} />{c}</button>
+          <button type="button" key={c} className={'chip' + (f.category === c ? ' on' : '')} onClick={() => edit({ category: c, emoji: CAT_EMOJI[c] || f.emoji })}><CatIcon name={c} size={16} />{c}</button>
         ))}
       </div>
 
       <div className="row2">
-        <div><label className="label">Condition</label><input className="input" placeholder="Deadstock" value={f.condition} onChange={set('condition')} /></div>
+        <div><label className="label">Condition{aiKeys.includes('condition') && <AiTag />}</label><input className="input" placeholder="Deadstock" value={f.condition} onChange={set('condition')} /></div>
         <div><label className="label">Size</label><input className="input" placeholder="UK 9" value={f.size} onChange={set('size')} /></div>
       </div>
       {fixed ? (

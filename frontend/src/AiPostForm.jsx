@@ -3,10 +3,21 @@ import { api, uploadMedia, mediaUrl } from './api.js';
 import AiEditor from './AiEditor.jsx';
 
 // "AI video post": the seller pastes a script, picks an avatar, and the avatar presents it on their profile.
-export default function AiPostForm({ lots, toast, onPosted }) {
+export default function AiPostForm({ lots, lot0, toast, onPosted }) {
   const [v, setV] = useState({ avatar: 'priya', pitch: {}, faq: [], info: '' });
   const [caption, setCaption] = useState('');
-  const [lot, setLot] = useState('');
+  const [lot, setLot] = useState(lot0 ? String(lot0) : '');
+  const [lotFacts, setLotFacts] = useState(''); // the linked product's own details: they feed "Write it for me" and the answers to buyers' questions
+  useEffect(() => {
+    if (!lot) { setLotFacts(''); return; }
+    api.get(`/api/auctions/${lot}`).then((r) => {
+      const a = r.auction; if (!a) return;
+      const facts = [`Product: ${a.title}`, a.category && `Category: ${a.category}`, a.condition && `Condition: ${a.condition}`, a.size && `Size: ${a.size}`, a.kind === 'fixed' ? `Price: Rs ${a.currentBid}` : null, a.kind === 'fixed' && a.stock ? `In stock: ${a.stock}` : null, a.subtitle && `About: ${a.subtitle}`].filter(Boolean).join('. ');
+      setLotFacts(facts);
+      setCaption((c) => c || a.subtitle || a.title);
+      setV((x) => (x.info ? x : { ...x, info: facts }));
+    }).catch(() => {});
+  }, [lot]);
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState('');
   useEffect(() => { if (!file) { setPreview(''); return undefined; } const u = URL.createObjectURL(file); setPreview(u); return () => URL.revokeObjectURL(u); }, [file]);
@@ -24,7 +35,7 @@ export default function AiPostForm({ lots, toast, onPosted }) {
   return (
     <div>
       <p className="muted" style={{ margin: '10px 0 0', fontSize: 13 }}>Paste your script and pick an avatar. It appears on your profile as a talking-avatar video, and answers viewers' comments from your product details.</p>
-      <AiEditor v={v} onChange={setV} scriptTitle="Your script" />
+      <AiEditor facts={[lotFacts, caption].filter(Boolean).join('. ')} toast={toast} v={v} onChange={setV} scriptTitle="Your script" />
       <div className="sec-title" style={{ marginTop: 16 }}>6. Description, photo and product</div>
       <textarea className="input" rows={3} maxLength={300} placeholder="Description shown under the video (price, sizes, what is special)" value={caption} onChange={(e) => setCaption(e.target.value)} />
       <label className="btn btn-ghost btn-block" style={{ marginTop: 10, cursor: 'pointer' }}>

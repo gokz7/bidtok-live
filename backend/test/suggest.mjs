@@ -33,5 +33,18 @@ r = await sug(PNG, 'junk phone'); check('nothing usable gives reason "unclear"',
 r = await sug(PNG, 'person'); check('a photo that is not a product is reported', r.data.ok === false && r.data.reason === 'not_product', JSON.stringify(r.data));
 r = await sug(PNG, 'x'.repeat(5000)); check('a long hint is trimmed, not an error', r.status === 200 && r.data.ok);
 
+
+// ---- avatar script drafting
+const T2 = await login('buyer1@demo.com');
+const draft = (facts, langs, t = T2) => call('POST', '/api/sell/ai-script', t, { facts, langs });
+r = await draft('Nike Air Force 1, white, size 9, like new, Rs 7495', ['en', 'hi']);
+check('drafts a pitch in each requested language', r.status === 200 && r.data.ok && r.data.pitch.en && r.data.pitch.hi && Object.keys(r.data.pitch).length === 2, JSON.stringify(r.data));
+r = await draft('Nike shoes', ['en', 'xx', 'en']); check('unknown languages are ignored and duplicates merged', r.data.ok && Object.keys(r.data.pitch).join() === 'en', JSON.stringify(r.data));
+r = await draft('Nike shoes', ['xx']); check('no valid language is refused', r.status === 400);
+r = await draft('x', ['en']); check('too little product info is refused', r.status === 400);
+r = await draft('Nike shoes badphone', ['en']); check('a pitch with a phone number is dropped', r.data.ok === false && r.data.reason === 'unclear', JSON.stringify(r.data));
+r = await draft('Nike shoes shortone', ['en', 'hi']); check('a pitch that is too short is dropped but the others are kept', r.data.ok && r.data.pitch.en && !r.data.pitch.hi, JSON.stringify(r.data));
+r = await draft('Nike shoes mockfail', ['en']); check('AI failure gives a polite "busy"', r.data.ok === false && r.data.reason === 'busy', JSON.stringify(r.data));
+r = await draft('Nike shoes', ['en'], null); check('script drafting needs a login', r.status === 401);
 let last; for (let i = 0; i < 8; i++) last = await sug(PNG, ''); check('rate limit: too many suggestions in a minute get 429', last.status === 429, last.status);
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED'); process.exit(failed ? 1 : 0);

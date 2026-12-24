@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Radio, Plus, CalendarPlus, Package, LayoutDashboard, Search, Trash2, Pencil, Ban } from 'lucide-react';
+import { Radio, Plus, CalendarPlus, Package, LayoutDashboard, Search, Trash2, Pencil, Ban, Bot } from 'lucide-react';
 import { api, mediaUrl } from '../../api.js';
 import { PageHead, Empty, Confirm, money } from '../../ui.jsx';
 import { Seg, isVideo } from './kit.jsx';
@@ -88,6 +88,7 @@ function Inventory({ nav, onOpen, toast }) {
             <div className="hcard-act">
               {l.status === 'draft' && <button onClick={() => nav('listing', { id: l.id })}><Pencil size={14} />Continue</button>}
               {l.auctionId && <button onClick={() => onOpen(l.auctionId)}>View</button>}
+              {l.auctionId && l.format === 'buy_now' && <button onClick={() => nav('post', { lot: l.auctionId })}><Bot size={14} />AI avatar video</button>}
               <button className="dng" onClick={() => setAsk(l)}><Trash2 size={14} />Delete</button>
             </div>
           </div>

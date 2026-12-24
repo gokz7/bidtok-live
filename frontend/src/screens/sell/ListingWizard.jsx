@@ -3,7 +3,7 @@ import { Gavel, ShoppingBag, Gift, Plus, Sparkles } from 'lucide-react';
 import { shrinkPhoto } from '../../photoAI.js';
 import { api, mediaUrl } from '../../api.js';
 import { Sheet, money } from '../../ui.jsx';
-import { Wizard, Field, Choice, Toggle, Seg, Money, MediaPicker, SummaryRow, Problems, isVideo } from './kit.jsx';
+import { Wizard, Field, Choice, AiTag, Toggle, Seg, Money, MediaPicker, SummaryRow, Problems, isVideo } from './kit.jsx';
 
 const STEPS = ['Media', 'Details', 'Pricing', 'Shipping', 'Review'];
 const secLabel = (s) => (s < 60 || s === 90 ? `${s} seconds` : s === 60 ? '1 minute' : `${s / 60} minutes`);
@@ -39,42 +39,34 @@ export default function ListingWizard({ id, onClose, onDone, toast }) {
   const [dirty, setDirty] = useState(false);
   const [leave, setLeave] = useState(false);
   const [newProf, setNewProf] = useState(null);
-  const set = (patch) => { setF((x) => ({ ...x, ...patch })); setDirty(true); };
-  // AI suggestions from the photo: fills only EMPTY fields, tells the seller what it filled, and can be undone.
-  const [ai, setAi] = useState(null); // { state: 'loading' | 'done' | 'note', filled: [], note }
+  const [aiKeys, setAiKeys] = useState([]); // fields the AI filled in; each tag disappears when the seller edits that field
+  const [avatarAfter, setAvatarAfter] = useState(false); // after publishing, open the AI avatar video form for this item
+  const set = (patch, fromAi) => { setF((x) => ({ ...x, ...patch })); setDirty(true); if (!fromAi) setAiKeys((k) => k.filter((x) => !(x in patch))); };
+  // AI suggestions from the photo: fills only EMPTY fields, tags them "AI suggested", and can be cleared in one tap.
+  const [ai, setAi] = useState(null); // { state: 'loading' | 'note', note }
   const asked = useRef(false);
   const fRef = useRef(f); fRef.current = f; // the AI answer can arrive after the seller has started typing: only still-empty fields are filled
   async function suggest(blob) {
-    setAi({ state: 'loading', filled: [] });
+    setAi({ state: 'loading' });
     try {
       const image = await shrinkPhoto(blob);
       const r = await api.post('/api/sell/suggest', { image, hint: f.title });
       if (!r.ok) {
         const note = { busy: 'The AI is busy right now. Please fill in the details yourself.', not_product: 'That photo does not look like a product, so I could not suggest details.', unclear: 'I could not tell what this is from the photo. Please fill in the details yourself.' }[r.reason];
-        setAi(note ? { state: 'note', filled: [], note } : null); return;
+        setAi(note ? { state: 'note', note } : null); return;
       }
-      const put = {}, filled = [], prev = {};
-      const take = (k, label) => { if (r[k] && !fRef.current[k]) { put[k] = r[k]; prev[k] = ''; filled.push(label); } };
-      take('category', 'category'); take('title', 'title'); take('description', 'description'); take('condition', 'condition');
-      if (filled.length) { set(put); setAi({ state: 'done', filled, prev, confidence: r.confidence, noCondition: !r.condition && !fRef.current.condition }); } else setAi(null);
+      const put = {};
+      for (const k of ['category', 'title', 'description', 'condition']) if (r[k] && !fRef.current[k]) put[k] = r[k];
+      if (Object.keys(put).length) { set(put, true); setAiKeys((k) => [...new Set([...k, ...Object.keys(put)])]); }
+      setAi(!r.condition && !fRef.current.condition ? { state: 'note', note: 'The condition cannot be judged from a photo, so please choose it yourself.' } : null);
     } catch { setAi(null); } // never block the seller: if anything fails they just fill in the form
   }
   const onPhoto = (file) => { if (asked.current || f.title || f.description || f.category) return; asked.current = true; suggest(file); };
   async function suggestFromSaved() { // for a draft you come back to, or after changing the photo
-    try { const blob = await (await fetch(mediaUrl(f.media[0]))).blob(); await suggest(blob); } catch { setAi({ state: 'note', filled: [], note: 'I could not read that photo. Please fill in the details yourself.' }); }
+    try { const blob = await (await fetch(mediaUrl(f.media[0]))).blob(); await suggest(blob); } catch { setAi({ state: 'note', note: 'I could not read that photo. Please fill in the details yourself.' }); }
   }
-  const undoAi = () => { set(Object.fromEntries(Object.keys(ai.prev).map((k) => [k, '']))); setAi(null); };
-  const AiBox = () => {
-    if (!ai) return null;
-    if (ai.state === 'loading') return <div className="aisug"><Sparkles size={16} /> The AI is looking at your photo to suggest details...</div>;
-    if (ai.state === 'note') return <div className="aisug note">{ai.note}</div>;
-    return (
-      <div className="aisug">
-        <div><Sparkles size={16} /> <b>Filled in by AI from your photo:</b> {ai.filled.join(', ')}. Please check {ai.filled.length > 1 ? 'them' : 'it'} before you publish{ai.confidence === 'low' ? ', the AI is not very sure about this one' : ''}.{ai.noCondition ? ' The condition cannot be judged from a photo, so choose it yourself.' : ''}</div>
-        <button type="button" className="link" onClick={undoAi}>Undo</button>
-      </div>
-    );
-  };
+  const clearAi = () => { set(Object.fromEntries(aiKeys.map((k) => [k, ''])), true); setAiKeys([]); setAi(null); };
+  const aiNote = ai && (ai.state === 'loading' ? <div className="aisug"><Sparkles size={16} /> The AI is looking at your photo to suggest details...</div> : <div className="aisug note">{ai.note}</div>);
 
   useEffect(() => {
     api.get('/api/sell/options').then(setOpts).catch((e) => toast(e.message));
@@ -97,8 +89,8 @@ export default function ListingWizard({ id, onClose, onDone, toast }) {
     try {
       const idNow = await save(true);
       const r = await api.post(`/api/listings/${idNow}/publish`);
-      toast(f.format === 'buy_now' ? 'Published. It is on sale now.' : 'Published to your inventory');
-      onDone(r.listing);
+      toast(f.format === 'buy_now' ? (avatarAfter ? 'Published. Now set up your AI avatar video.' : 'Published. It is on sale now.') : 'Published to your inventory');
+      onDone(r.listing, avatarAfter && f.format === 'buy_now' ? r.auctionId : null);
     } catch (e) { toast(e.message); } finally { setBusy(false); }
   }
   async function addProfile() {
@@ -124,19 +116,20 @@ export default function ListingWizard({ id, onClose, onDone, toast }) {
               <h1 className="wz-h">Add photos and video</h1>
               <p className="wz-p">The first one is the main image buyers see. Add up to 10, then reorder with the arrows or tap the star to make one main.</p>
               <MediaPicker media={f.media} onChange={(media) => set({ media })} toast={toast} onPhoto={onPhoto} />
-              <AiBox />
+              {aiNote}
               <p className="mini" style={{ marginTop: 6 }}>When you add a photo, the AI suggests a category, title, description and condition. The photo is shared with Google for this.</p>
             </>
           )}
           {step === 1 && (
             <>
               <h1 className="wz-h">Details</h1>
-              <AiBox />
-              {!ai && f.media.length > 0 && !f.title && !f.description && <button type="button" className="btn btn-ghost btn-sm" style={{ marginBottom: 10 }} onClick={suggestFromSaved}><Sparkles size={15} /> Suggest details from my photo</button>}
-              <Choice label="Category" value={f.category} options={opts.categories} onChange={(category) => set({ category })} searchable placeholder="Choose a category" />
-              <Field label="Title" right={`${f.title.length}/80`} hint="Clear and searchable, the way a buyer would type it."><input className="input" maxLength={80} value={f.title} onChange={(e) => set({ title: e.target.value })} placeholder="Nike Air Jordan 1 Retro High" /></Field>
-              <Field label="Description" right={`${f.description.length}/1000`}><textarea className="input" rows={5} maxLength={1000} value={f.description} onChange={(e) => set({ description: e.target.value })} placeholder="Condition, flaws, measurements, what's included" /></Field>
-              <Choice label="Condition" value={f.condition} options={opts.conditions} onChange={(condition) => set({ condition })} placeholder="Choose the condition" />
+              {aiNote}
+              {aiKeys.length > 0 && <div className="aisug note"><span><Sparkles size={14} /> Tagged fields were suggested by AI from your photo. Please check them.</span><button type="button" className="link" onClick={clearAi}>Clear</button></div>}
+              {!ai && f.media.length > 0 && !f.title && !f.description && aiKeys.length === 0 && <button type="button" className="btn btn-ghost btn-sm" style={{ marginBottom: 10 }} onClick={suggestFromSaved}><Sparkles size={15} /> Suggest details from my photo</button>}
+              <Choice label="Category" ai={aiKeys.includes('category')} value={f.category} options={opts.categories} onChange={(category) => set({ category })} searchable placeholder="Choose a category" />
+              <Field label="Title" ai={aiKeys.includes('title')} right={`${f.title.length}/80`} hint="Clear and searchable, the way a buyer would type it."><input className="input" maxLength={80} value={f.title} onChange={(e) => set({ title: e.target.value })} placeholder="Nike Air Jordan 1 Retro High" /></Field>
+              <Field label="Description" ai={aiKeys.includes('description')} right={`${f.description.length}/1000`}><textarea className="input" rows={5} maxLength={1000} value={f.description} onChange={(e) => set({ description: e.target.value })} placeholder="Condition, flaws, measurements, what's included" /></Field>
+              <Choice label="Condition" ai={aiKeys.includes('condition')} value={f.condition} options={opts.conditions} onChange={(condition) => set({ condition })} placeholder="Choose the condition" />
               <div className="two">
                 <Field label="Brand"><input className="input" maxLength={40} value={f.brand} onChange={(e) => set({ brand: e.target.value })} placeholder="Optional" /></Field>
                 <Field label="Model"><input className="input" maxLength={60} value={f.model} onChange={(e) => set({ model: e.target.value })} placeholder="Optional" /></Field>
@@ -196,6 +189,7 @@ export default function ListingWizard({ id, onClose, onDone, toast }) {
                 <SummaryRow label="Quantity" value={String(f.quantity)} onEdit={() => setStep(2)} />
                 <SummaryRow label="Shipping" value={profile?.label} onEdit={() => setStep(3)} />
               </div>
+              {f.format === 'buy_now' && <Toggle label="Also sell this with an AI avatar video" sub="After publishing, an avatar presents this item in a video post with Add to cart. The AI can write the script for you." on={avatarAfter} onChange={setAvatarAfter} />}
               <Problems list={probs} stepNames={STEPS} go={setStep} />
             </>
           )}

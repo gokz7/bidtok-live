@@ -130,7 +130,7 @@ export async function publishListing(userId, id, imageOf) {
     const img = cur.media.find((u) => !/\.(mp4|webm|mov)$/i.test(u));
     const vid = cur.media.find((u) => /\.(mp4|webm|mov)$/i.test(u));
     auctionId = await createAuction(userId, {
-      kind: 'fixed', title: cur.title, subtitle: '', emoji: EMOJI[cur.category] || '\u{1F4E6}', category: CATEGORIES.includes(cur.category) ? cur.category : 'Collectibles',
+      kind: 'fixed', title: cur.title, subtitle: String(cur.description || '').replace(/\s+/g, ' ').trim().slice(0, 80), emoji: EMOJI[cur.category] || '\u{1F4E6}', category: CATEGORIES.includes(cur.category) ? cur.category : 'Collectibles',
       condition: cur.condition, size: cur.size || '', price: cur.price, stock: cur.quantity, imageUrl: img ?? null, videoUrl: vid ?? null,
     });
   }

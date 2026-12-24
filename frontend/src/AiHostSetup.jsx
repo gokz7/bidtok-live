@@ -31,7 +31,7 @@ export default function AiHostSetup({ auctionId, title, onClose, onSaved, toast 
   return (
     <Sheet title="AI host" onClose={onClose} footer={<button className="btn btn-accent btn-block" disabled={busy || !loaded} onClick={save}>{busy ? 'Saving...' : 'Save AI host'}</button>}>
       <p className="muted" style={{ marginTop: 0 }}>An avatar presents <b>{title}</b> in the live room and answers buyers' questions. Viewers see an "AI HOST" tag.</p>
-      {loaded && <AiEditor key={start} v={v} onChange={setV} startLang={start} />}
+      {loaded && <AiEditor facts={title || ''} toast={toast} key={start} v={v} onChange={setV} startLang={start} />}
       <label className="aih-toggle"><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> AI host is on</label>
       {err && <div className="error" role="alert" style={{ marginTop: 8 }}>{err}</div>}
     </Sheet>

@@ -34,10 +34,13 @@ export function Wizard({ title, steps, step, onStep, onClose, onBack, children, 
   );
 }
 
-export function Field({ label, hint, right, children, error }) {
+// small tag shown next to a field the AI filled in; it goes away when the seller edits the field
+export const AiTag = () => <span className="aitag" title="Suggested by AI from your photo. Please check it.">AI suggested</span>;
+
+export function Field({ label, hint, right, children, error, ai }) {
   return (
     <label className="fld">
-      <span className="fld-l"><b>{label}</b>{right && <em>{right}</em>}</span>
+      <span className="fld-l"><b>{label}{ai && <AiTag />}</b>{right && <em>{right}</em>}</span>
       {children}
       {error ? <span className="fld-e">{error}</span> : hint ? <span className="fld-h">{hint}</span> : null}
     </label>
@@ -45,7 +48,7 @@ export function Field({ label, hint, right, children, error }) {
 }
 
 // A dropdown that opens a roomy sheet (easy to tap on a phone). Searchable when the list is long.
-export function Choice({ label, value, options, onChange, placeholder = 'Select...', hint, searchable, error }) {
+export function Choice({ label, value, options, onChange, placeholder = 'Select...', hint, searchable, error, ai }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const opts = options.map((o) => (typeof o === 'string' ? { value: o, label: o } : o));
@@ -53,7 +56,7 @@ export function Choice({ label, value, options, onChange, placeholder = 'Select.
   const shown = opts.filter((o) => !q || o.label.toLowerCase().includes(q.toLowerCase()));
   return (
     <div className="fld">
-      <span className="fld-l"><b>{label}</b></span>
+      <span className="fld-l"><b>{label}{ai && <AiTag />}</b></span>
       <button type="button" className={'fld-btn' + (cur ? '' : ' ph')} onClick={() => { setQ(''); setOpen(true); }}>{cur ? cur.label : placeholder}<ChevronRight size={18} /></button>
       {error ? <span className="fld-e">{error}</span> : hint ? <span className="fld-h">{hint}</span> : null}
       {open && (
