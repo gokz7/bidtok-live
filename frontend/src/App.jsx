@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Home, Search, PlusCircle, MessageSquareHeart, CircleUserRound } from 'lucide-react';
+import { Home, Search, PlusCircle, MessageSquareHeart, CircleUserRound, ShoppingBag } from 'lucide-react';
 import { api, getToken, setToken, connectSocket, disconnectSocket } from './api.js';
 import { ShopProvider, useShop } from './store.jsx';
 import Auth from './screens/Auth.jsx';
@@ -15,6 +15,7 @@ import ShowWizard from './screens/sell/ShowWizard.jsx';
 import Splash from './Splash.jsx';
 import LiveBar from './LiveBar.jsx';
 import Activity from './screens/Activity.jsx';
+import Buying from './screens/Buying.jsx';
 import { stopHostStream } from './Stream.jsx';
 import SellerHub from './screens/sell/SellerHub.jsx';
 import Address from './screens/Address.jsx';
@@ -54,6 +55,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
   const [sellOpen, setSellOpen] = useState(false);
   const [applyOpen, setApplyOpen] = useState(false);
   const [onboard, setOnboard] = useState(null); // null | the sell action to continue with after onboarding
+  const [actTab, setActTab] = useState('purchases'); // which Activity tab to open (the buyer hub links into it)
   const [cat0, setCat0] = useState('All');
   const [q0, setQ0] = useState('');
   const [, bump] = useState(0);
@@ -97,6 +99,14 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
     else if (k === 'post') nav('post');
     else nav('hub');
   };
+  // signed up as "Seller": walk straight into seller onboarding once, right after the account exists
+  useEffect(() => {
+    let want = false;
+    try { want = sessionStorage.getItem('bt_want_seller') === '1'; sessionStorage.removeItem('bt_want_seller'); } catch { /* ignore */ }
+    if (want && user.role !== 'seller') pickSell('hub');
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const toActivity = (t) => { if (t === 'saved') { nav('saved'); return; } setActTab(t); setTab('activity'); window.scrollTo(0, 0); };
+  const seller = user.role === 'seller';
   const NavBtn = ({ id, icon: Icon, label, dot }) => (
     <button className={tab === id ? 'on' : ''} onClick={() => { setTab(id); if (id === 'discover') setCat0('All'); window.scrollTo(0, 0); }} aria-current={tab === id ? 'page' : undefined}>
       <Icon size={25} strokeWidth={tab === id ? 2.2 : 1.8} fill={tab === id ? 'currentColor' : 'none'} />{label}
@@ -142,13 +152,14 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
           <div className="app">
             {tab === 'discover' && <Discover key={cat0 + '|' + q0} toast={toast} cat0={cat0} q0={q0} onOpen={openRoom} onNav={(t, p) => (t === 'cart' || t === 'inbox' ? nav(t, p) : setTab(t))} />}
             {tab === 'categories' && <Categories onCart={() => nav('cart')} onSearch={(t) => { setQ0(t); setCat0('All'); setTab('discover'); window.scrollTo(0, 0); }} onPick={(c) => { setQ0(''); setCat0(c); setTab('discover'); window.scrollTo(0, 0); }} />}
-            {tab === 'activity' && <Activity onOpen={openRoom} onOrders={() => nav('orders')} onBrowse={() => { setCat0('All'); setQ0(''); setTab('discover'); }} onCart={() => nav('cart')} />}
+            {tab === 'buying' && <Buying onGo={toActivity} onCart={() => nav('cart')} onOpen={openRoom} onSeller={openSeller} onBrowse={() => { setCat0('All'); setQ0(''); setTab('discover'); }} />}
+            {tab === 'activity' && <Activity key={actTab} start={actTab} onOpen={openRoom} onOrders={() => nav('orders')} onBrowse={() => { setCat0('All'); setQ0(''); setTab('discover'); }} onCart={() => nav('cart')} />}
             {tab === 'profile' && <Account user={user} onNav={nav} onLogout={onLogout} onOnboard={() => setOnboard('hub')} toast={toast} />}
           </div>
           <nav className="nav">
             <NavBtn id="discover" icon={Home} label="Home" />
             <NavBtn id="categories" icon={Search} label="Categories" />
-            <button onClick={() => setSellOpen(true)}><PlusCircle size={25} strokeWidth={1.8} />Sell</button>
+            {seller ? <button onClick={() => setSellOpen(true)}><PlusCircle size={25} strokeWidth={1.8} />Sell</button> : <NavBtn id="buying" icon={ShoppingBag} label="Buying" />}
             <NavBtn id="activity" icon={MessageSquareHeart} label="Activity" dot={unread + dmUnread > 0} />
             <NavBtn id="profile" icon={CircleUserRound} label="Account" />
           </nav>

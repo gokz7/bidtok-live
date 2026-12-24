@@ -30,7 +30,7 @@ export default function Account({ user, onNav, onLogout, onOnboard, toast }) {
           </>
         ) : (
           <>
-            <div><b>Start selling on ShopOn</b><span>Answer a few questions and add a return address. It takes a minute.</span></div>
+            <div><b>Become a seller</b><span>Your account stays the same. Add a return address and answer a few questions, it takes a minute.</span></div>
             <button className="btn btn-accent btn-sm" onClick={onOnboard}>Get started</button>
           </>
         )}

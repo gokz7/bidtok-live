@@ -17,7 +17,7 @@ function Password({ value, onChange, placeholder = 'Password', auto }) {
 
 export default function Auth({ onLogin, start }) {
   const [view, setView] = useState(start || 'welcome'); // welcome | login | signup | username | forgot | reset
-  const [f, setF] = useState({ who: '', username: '', email: '', password: '', code: '' });
+  const [f, setF] = useState({ who: '', username: '', email: '', password: '', code: '', acct: 'buyer' });
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -51,7 +51,7 @@ export default function Auth({ onLogin, start }) {
   }
 
   const login = (e) => { e.preventDefault(); run(async () => { const r = await api.post('/api/auth/login', { email: f.who.trim(), password: f.password }); onLogin(r.token, r.user); }); };
-  const signup = (e) => { e.preventDefault(); run(async () => { const r = await api.post('/api/auth/register', { username: f.username.trim(), email: f.email.trim(), password: f.password }); onLogin(r.token, r.user); }); };
+  const signup = (e) => { e.preventDefault(); run(async () => { const r = await api.post('/api/auth/register', { username: f.username.trim(), email: f.email.trim(), password: f.password }); try { if (f.acct === 'seller') sessionStorage.setItem('bt_want_seller', '1'); } catch { /* private mode */ } onLogin(r.token, r.user); }); };
   const next = (e) => {
     e.preventDefault();
     if (!f.username) { const base = f.email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '').slice(0, 16); if (base.length >= 3) setF((x) => ({ ...x, username: base })); }
@@ -133,7 +133,13 @@ export default function Auth({ onLogin, start }) {
         <>
           <form className="auth-main" onSubmit={next} style={{ justifyContent: 'flex-start', paddingTop: 12 }}>
             <h1 className="auth-form-title">Sign up</h1>
-            <p className="muted" style={{ margin: '0 0 8px', fontSize: 14 }}>One account to buy, bid, sell and go live. Step 1 of 2: email and password.</p>
+            <p className="muted" style={{ margin: '0 0 8px', fontSize: 14 }}>Step 1 of 2: choose your account type, then your email and password.</p>
+            <label className="label" htmlFor="acct">Account type</label>
+            <select id="acct" className="input" value={f.acct} onChange={set('acct')}>
+              <option value="buyer">Buyer: shop, bid and follow sellers</option>
+              <option value="seller">Seller: also sell and go live</option>
+            </select>
+            <p className="mini" style={{ margin: '6px 0 12px' }}>{f.acct === 'seller' ? 'After sign-up you will add a return address and answer a few questions.' : 'You can become a seller later from your Account page.'}</p>
             <div className="field"><input className="input" type="email" placeholder="Email" value={f.email} onChange={set('email')} autoCapitalize="none" autoComplete="email" style={{ paddingRight: 14 }} /></div>
             <Password value={f.password} onChange={set('password')} auto="new-password" />
             <ul className="rules">{rules.map(([t, ok]) => <li key={t} className={ok ? 'pass' : ''}>{ok ? <Check size={14} /> : <Circle size={14} />}{t}</li>)}</ul>

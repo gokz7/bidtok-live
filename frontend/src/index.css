@@ -1136,3 +1136,11 @@ input[type='date'].input { color-scheme: dark; }
 .aisug svg { vertical-align: -3px; color: #d6246e; }
 .aitag { display: inline-block; margin-left: 8px; padding: 1px 7px; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; color: #b0185a; background: #ffe0ec; border: 1px solid #f3b7cf; border-radius: 999px; vertical-align: 1px; text-transform: none; }
 .seg button:disabled { opacity: .45; }
+.buy-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 4px 16px 0; }
+.buy-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 14px; border-radius: 16px; background: var(--card, #fff); border: 1px solid var(--line, #eadde3); color: inherit; }
+.buy-tile b { font-size: 15px; display: flex; align-items: center; gap: 6px; }
+.buy-tile span { font-size: 12.5px; color: var(--muted, #7a6a72); }
+.buy-tile.hot { border-color: #f3b7cf; background: #fff0f6; }
+.buy-alert { display: flex; align-items: center; gap: 10px; width: calc(100% - 32px); margin: 4px 16px 12px; padding: 12px 14px; border-radius: 14px; background: #ffe0ec; color: #b0185a; text-align: left; border: 1px solid #f3b7cf; }
+.buy-alert em { display: block; font-style: normal; font-size: 12.5px; opacity: .85; }
+.livedot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #e0245e; margin-right: 6px; animation: blink 1.4s infinite; }

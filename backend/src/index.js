@@ -233,7 +233,7 @@ app.post('/api/auth/register', rateLimit('register', 10, 3_600_000), h(async (re
   try {
     const id = await db.insert(
       'INSERT INTO users (username, email, password_hash, role, created_at, seller_status) VALUES (?,?,?,?,?,?)',
-      username, email, await bcrypt.hash(password, 10), 'seller', Date.now(), cx.sellerApprovalOn() ? 'none' : 'approved'
+      username, email, await bcrypt.hash(password, 10), 'buyer', Date.now(), cx.sellerApprovalOn() ? 'none' : 'approved'
     );
     const u = await db.get('SELECT * FROM users WHERE id = ?', id);
     return { token: sign(u), user: publicUser(u) };
@@ -291,6 +291,20 @@ app.post('/api/auth/reset', rateLimit('reset', 10, 3_600_000, emailKey), h(async
   await db.run('UPDATE users SET password_hash = ? WHERE id = ?', await bcrypt.hash(password, 10), u.id);
   await db.run('DELETE FROM password_resets WHERE user_id = ?', u.id);
   return { token: sign(u), user: publicUser(u) };
+}));
+
+// Buyer hub: the sellers I follow, and what they have live or on sale right now.
+app.get('/api/me/following', auth, h(async (req) => {
+  const sellers = await db.all('SELECT u.id, u.username FROM follows f JOIN users u ON u.id = f.following_id WHERE f.follower_id = ? ORDER BY u.username LIMIT 200', req.user.id);
+  const ids = new Set(sellers.map((x) => Number(x.id)));
+  const lots = ids.size ? (await listAuctions(null)).map(view).filter((a) => ids.has(Number(a.sellerId))) : [];
+  const live = lots.filter((a) => a.streaming || a.aiHost);
+  const liveIds = new Set(live.map((a) => a.id));
+  return {
+    sellers: sellers.map((x) => ({ id: Number(x.id), username: x.username, live: live.some((a) => Number(a.sellerId) === Number(x.id)) })),
+    live,
+    onSale: lots.filter((a) => !liveIds.has(a.id)).slice(0, 12),
+  };
 }));
 
 app.get('/api/me', auth, h((req) => publicUser(req.user)));

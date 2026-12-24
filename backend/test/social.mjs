@@ -80,12 +80,23 @@ r = await call('DELETE', `/api/addresses/${a2}`, buyer.t);
 r = await call('GET', '/api/addresses', buyer.t);
 check('deleting the default promotes another', r.data.addresses.length === 1 && r.data.addresses[0].isDefault === true);
 
-// ---------- one account type: anyone can sell ----------
-const ob = await call('POST', '/api/auth/register', null, { username: 'newsell' + Date.now() % 100000, email: `ns${Date.now()}@t.com`, password: 'demo1234', role: 'buyer' });
+// ---------- buyer and seller accounts are separate; a buyer can upgrade
+const ob = await call('POST', '/api/auth/register', null, { username: 'newsell' + Date.now() % 100000, email: `ns${Date.now()}@t.com`, password: 'demo1234', role: 'seller' });
 const nb = ob.data.token;
-r = await call('GET', '/api/me', nb); check('every new account can sell (role param ignored)', r.data.role === 'seller');
-r = await call('GET', '/api/sell/options', nb); check('new account can open the sell tools', r.status === 200);
-r = await call('GET', '/api/listings', nb); check('new account can list items', r.status === 200);
+r = await call('GET', '/api/me', nb); check('a new account is a buyer (role param ignored)', r.data.role === 'buyer');
+r = await call('GET', '/api/sell/options', nb); check('a buyer cannot open the sell tools', r.status === 403);
+r = await call('GET', '/api/listings', nb); check('a buyer cannot list items', r.status === 403);
+r = await call('POST', '/api/shows', nb, {}); check('a buyer cannot create shows', r.status === 403);
+r = await call('POST', '/api/seller/onboarding', nb, { type: 'individual', revenue: 'none', hours: '1-2' }); check('upgrade needs a return address first', r.status === 400);
+r = await call('POST', '/api/addresses', nb, { name: 'New Seller', phone: '9876543210', line1: '5 Test Road', city: 'Chennai', state: 'Tamil Nadu', pincode: '600001', kind: 'return' }); check('buyer adds a return address', r.status === 200, JSON.stringify(r.data));
+r = await call('POST', '/api/seller/onboarding', nb, { type: 'individual', revenue: 'none', hours: '1-2' }); check('onboarding turns the buyer into a seller', r.status === 200 && r.data.role === 'seller', JSON.stringify(r.data));
+r = await call('GET', '/api/sell/options', nb); check('the upgraded account can sell', r.status === 200);
+// the buyer hub: sellers I follow and what they have on sale
+const fol = await call('GET', '/api/me/following', buyer.t);
+check('following hub lists followed sellers', fol.status === 200 && Array.isArray(fol.data.sellers) && fol.data.sellers.length > 0, JSON.stringify(fol.data).slice(0, 200));
+check('following hub shows their products', fol.data.live.length + fol.data.onSale.length > 0);
+const ids = new Set(fol.data.sellers.map((x) => x.id)); check('only followed sellers appear', [...fol.data.live, ...fol.data.onSale].every((a) => ids.has(a.sellerId)));
+r = await call('GET', '/api/me/following', null); check('following hub needs a login', r.status === 401);
 
 console.log(failed ? `\n${failed} FAILED` : '\nALL CHECKS PASSED');
 process.exit(failed ? 1 : 0);

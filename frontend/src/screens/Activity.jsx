@@ -23,8 +23,8 @@ function Empty({ title, text, action }) {
 }
 
 // Activity tab: what I bought, what I bid on, offers and saved items.
-export default function Activity({ onOpen, onOrders, onBrowse, onCart }) {
-  const [tab, setTab] = useState('purchases');
+export default function Activity({ onOpen, onOrders, onBrowse, onCart, start = 'purchases' }) {
+  const [tab, setTab] = useState(TABS.some(([k]) => k === start) ? start : 'purchases');
   const [pc, setPc] = useState('all');
   const [bc, setBc] = useState('all');
   const [orders, setOrders] = useState(null);

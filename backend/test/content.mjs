@@ -101,6 +101,13 @@ r = await call('GET', '/api/me', S); check('existing sellers stay approved', r.d
 r = await call('POST', '/api/listings', S, { title: 'Still allowed', format: 'fixed' }); check('an approved seller can still create listings', r.status !== 403, String(r.status));
 const reg = async (name) => (await call('POST', '/api/auth/register', null, { username: name, email: name + '@t.example', password: 'password123' })).data;
 const N1 = await reg('newbie_one'), N2 = await reg('newbie_two');
+check('new accounts are buyers', N1.user.role === 'buyer');
+// a buyer who wants to sell upgrades first (return address + a few questions); the approval rules then apply on top
+for (const N of [N1, N2]) {
+  await call('POST', '/api/addresses', N.token, { name: 'New Seller', phone: '9876543210', line1: '5 Test Road', city: 'Chennai', state: 'Tamil Nadu', pincode: '600001', kind: 'return' });
+  const up = await call('POST', '/api/seller/onboarding', N.token, { type: 'individual', revenue: 'none', hours: '1-2' });
+  check('upgrade to seller works', up.status === 200 && up.data.role === 'seller', JSON.stringify(up.data));
+}
 check('new accounts start as not approved', N1.user.sellerStatus === 'none');
 r = await call('POST', '/api/listings', N1.token, { title: 'Nope', format: 'fixed' }); check('unapproved account cannot create a listing', r.status === 403 && /Apply to sell/.test(r.data.error), r.data.error);
 r = await call('POST', '/api/auctions', N1.token, { title: 'Nope', emoji: 'X', category: 'Tech', startPrice: 100, minIncrement: 10, durationSec: 600 }); check('or go live', r.status === 403);
