@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Logo } from './ui.jsx';
 
 // Opening screen: products orbit the logo on two counter-rotating rings, ripples pulse behind it.
@@ -21,13 +21,15 @@ function Card({ n, size, ang, dur, dir }) {
   );
 }
 
-export default function Splash({ onDone }) {
+export default function Splash({ onDone, onOut }) {
   const [out, setOut] = useState(false);
+  const cb = useRef({ onDone, onOut }); // keep the timers running even when the parent re-renders with new callbacks
+  cb.current = { onDone, onOut };
   useEffect(() => {
-    const a = setTimeout(() => setOut(true), 3400);
-    const b = setTimeout(onDone, 3900);
+    const a = setTimeout(() => { setOut(true); cb.current.onOut?.(); }, 3400);
+    const b = setTimeout(() => cb.current.onDone?.(), 3900);
     return () => { clearTimeout(a); clearTimeout(b); };
-  }, [onDone]);
+  }, []);
   return (
     <div className={'splash' + (out ? ' out' : '')}>
       <div className="sp-stage">

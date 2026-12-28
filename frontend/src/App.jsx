@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { reveal } from './reveal.js';
+import { reveal, watchCards } from './reveal.js';
 import { Home, Search, PlusCircle, MessageSquareHeart, CircleUserRound, ShoppingBag } from 'lucide-react';
 import { api, getToken, setToken, connectSocket, disconnectSocket } from './api.js';
 import { ShopProvider, useShop } from './store.jsx';
@@ -46,13 +46,13 @@ function takeLotParam() {
   return null;
 }
 
-function Shell({ user, setUser, onLogout, toast, msg }) {
+function Shell({ user, setUser, onLogout, toast, msg, ready = true }) {
   const { unread, dmUnread } = useShop();
   const [tab, setTab] = useState('discover');
   const [stack, setStack] = useState([]); // overlay pages, last = on top: {name, ...props}
   const page = stack[stack.length - 1] || null;
   const pageKey = page ? `${page.name}:${page.id ?? ''}` : '';
-  useLayoutEffect(() => { reveal(document.querySelector('.app')); }, [tab, pageKey]); // sections come in one by one when a screen opens
+  useLayoutEffect(() => { if (ready) { reveal(document.querySelector('.app')); watchCards(); } }, [tab, pageKey, ready]); // sections come in one by one when a screen opens
   const [roomId, setRoomId] = useState(() => takeLotParam());
   const [autoStream, setAutoStream] = useState(false);
   const [autoAi, setAutoAi] = useState(false); // just listed with "Present with an AI host": open its setup in the room
@@ -195,6 +195,7 @@ function PhoneApp() {
   const [user, setUser] = useState(null);
   const [booting, setBooting] = useState(true);
   const [splash, setSplash] = useState(true);
+  const [splashOut, setSplashOut] = useState(false); // the splash has started to fade: the app underneath can begin to appear
   const [auth, setAuth] = useState(null); // null = show the landing page (website only); 'login' | 'signup' = show sign in
   const [msg, setMsg] = useState('');
   const timer = useRef(null);
@@ -216,7 +217,7 @@ function PhoneApp() {
   function login(token, u) { setToken(token); connectSocket(); setUser(u); }
   function logout() { stopHostStream(); setToken(null); disconnectSocket(); setUser(null); setAuth(null); }
 
-  const splashEl = splash ? <Splash onDone={() => setSplash(false)} /> : null;
+  const splashEl = splash ? <Splash onDone={() => setSplash(false)} onOut={() => setSplashOut(true)} /> : null;
   if (booting) return <>{splashEl}<div className="app"><div className="empty" style={{ paddingTop: '30vh' }}>Loading...</div></div></>;
   if (!user) {
     if (auth === null && isWebHome()) return <>{splashEl}<Landing onAuth={(m) => setAuth(m)} /></>;
@@ -225,7 +226,7 @@ function PhoneApp() {
   return (
     <ShopProvider key={user.id} toast={toast}>
       {splashEl}
-      <Shell user={user} setUser={setUser} onLogout={logout} toast={toast} msg={msg} />
+      <Shell user={user} setUser={setUser} onLogout={logout} toast={toast} msg={msg} ready={!splash || splashOut} />
     </ShopProvider>
   );
 }
