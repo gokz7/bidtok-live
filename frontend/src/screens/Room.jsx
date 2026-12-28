@@ -390,7 +390,7 @@ export default function Room({ id, user, onBack, onPay, onCart, onSeller, onChat
       )}
       {aiSetup && <AiHostSetup auctionId={a.id} title={a.title} toast={toast} onClose={() => setAiSetup(false)} onSaved={(r) => setAi(r)} />}
       {report && <ReportSheet kind={a.showId ? 'show' : 'listing'} id={a.showId || a.id} toast={toast} onClose={() => setReport(false)} />}
-      {sheet && <ProductSheet a={a} user={user} live={live} canBuyNow={!!canBuyNow && !busy} onBuyNow={() => setConfirmBuy(true)} onClose={() => setSheet(false)} toast={toast} onSeller={onSeller} onChat={onChat} />}
+      {sheet && <ProductSheet a={a} user={user} live={live} canBuyNow={!!canBuyNow && !busy} onBuyNow={() => setConfirmBuy(true)} onClose={() => setSheet(false)} toast={toast} onSeller={onSeller} onChat={onChat} onOpenLot={onSwitch} />}
       {askEnd && <Confirm title="End stream and auction?" text={a.topBidder ? `The auction ends now. @${a.topBidder} wins at ${money(a.currentBid)}. Nobody can bid after this.` : 'There are no bids yet. The auction will end with no sale.'} ok="End now"
         onYes={async () => { setAskEnd(false); try { await api.post(`/api/auctions/${a.id}/end`); } catch (e) { toast(e.message); } }} onNo={() => setAskEnd(false)} />}
       {result && ended && (

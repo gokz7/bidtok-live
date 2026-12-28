@@ -53,6 +53,27 @@ http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] })); return;
     }
+    if (sys.startsWith('You check one product listing')) { // risk: scam signals from the listing text
+      const txt = j.contents?.[0]?.parts?.[0]?.text || '';
+      if (txt.includes('mockfail')) { res.writeHead(500); res.end('oops'); return; }
+      const signals = [];
+      if (/wire money/i.test(txt)) signals.push('off_platform_payment');
+      if (/ak47/i.test(txt)) signals.push('prohibited_item');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ signals }) }] } }] })); return;
+    }
+    if (sys.startsWith('You write one or two plain sentences for a marketplace admin')) { // risk: one readable sentence
+      const txt = j.contents?.[0]?.parts?.[0]?.text || '';
+      const summary = txt.includes('Fake summary test') ? 'This listing is priced at 99999% of the usual amount and needs a look.' : 'This listing matched several risk rules and should be reviewed by an admin.';
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ summary }) }] } }] })); return;
+    }
+    if (sys.startsWith('You are a friendly pricing coach')) { // seller price coach
+      const txt = j.contents?.[0]?.parts?.[0]?.text || '';
+      const advice = txt.includes('Condition: Damaged') ? 'Most people pay about 77777 rupees for this, so aim there.' : 'Prices in this group are fairly steady, so pricing near the middle should be fine.';
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ advice }) }] } }] })); return;
+    }
     if (sys.startsWith('You suggest who an item is good for')) { // tag suggestions from the description
       const txt = j.contents?.[0]?.parts?.[0]?.text || '';
       if (txt.includes('mockfail')) { res.writeHead(500); res.end('oops'); return; }

@@ -3,7 +3,7 @@ import { Gavel, ShoppingBag, Gift, Plus, Sparkles } from 'lucide-react';
 import { shrinkPhoto } from '../../photoAI.js';
 import { api, mediaUrl } from '../../api.js';
 import { Sheet, money } from '../../ui.jsx';
-import { Wizard, Field, Choice, AiTag, AiSwitch, GoodFor, aiSuggestOn, Toggle, Seg, Money, MediaPicker, SummaryRow, Problems, isVideo } from './kit.jsx';
+import { Wizard, Field, Choice, AiTag, AiSwitch, GoodFor, PriceCoach, aiSuggestOn, Toggle, Seg, Money, MediaPicker, SummaryRow, Problems, isVideo } from './kit.jsx';
 
 const STEPS = ['Media', 'Details', 'Pricing', 'Shipping', 'Review'];
 const secLabel = (s) => (s < 60 || s === 90 ? `${s} seconds` : s === 60 ? '1 minute' : `${s / 60} minutes`);
@@ -148,6 +148,7 @@ export default function ListingWizard({ id, onClose, onDone, toast }) {
               {f.format === 'auction' && (
                 <>
                   <Field label="Starting bid"><Money value={f.price} onChange={(price) => set({ price })} placeholder="e.g. 500" /></Field>
+                  <PriceCoach getBody={() => ({ category: f.category, title: f.title, condition: f.condition, price: f.price })} onUse={(price) => set({ price })} />
                   <Field label="Buy Now price" hint="Optional. Buyers can skip the bidding and pay this."><Money value={f.buyNowPrice} onChange={(buyNowPrice) => set({ buyNowPrice })} placeholder="Optional" /></Field>
                   <Choice label="Time limit" value={f.timeLimit} options={TIME_LIMITS} onChange={(timeLimit) => set({ timeLimit })} hint="How long each bidding round runs when you start it live." />
                   <Toggle label="Sudden Death" sub="The timer never extends. When it reaches 00:01, the last bidder wins. Applies when the lot runs in a live show." on={f.suddenDeath} onChange={(suddenDeath) => set({ suddenDeath })} />
@@ -156,7 +157,10 @@ export default function ListingWizard({ id, onClose, onDone, toast }) {
                 </>
               )}
               {f.format === 'buy_now' && (
+                <>
                 <Field label="Price" hint="Goes on sale as soon as you publish."><Money value={f.price} onChange={(price) => set({ price })} placeholder="e.g. 1499" /></Field>
+                <PriceCoach getBody={() => ({ category: f.category, title: f.title, condition: f.condition, price: f.price })} onUse={(price) => set({ price })} />
+                </>
               )}
               {f.format === 'giveaway' && <div className="note">Viewers enter during a live show and you draw a random winner. Buyers pay only shipping.</div>}
               <Field label="Quantity available" error={stepErr(2).find((p) => /Quantity/.test(p.text))?.text}>

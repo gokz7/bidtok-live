@@ -3,8 +3,9 @@ import { Heart, Share2, ShoppingCart, ThumbsUp, Star, Check, Plus, MessageCircle
 import { api, mediaUrl } from '../api.js';
 import { money, ago, Sheet, Stars, Avatar, shareLot } from '../ui.jsx';
 import { useShop } from '../store.jsx';
+import Look from './Look.jsx';
 
-export default function ProductSheet({ a, user, live, canBuyNow, onBuyNow, onClose, toast, onSeller, onChat }) {
+export default function ProductSheet({ a, user, live, canBuyNow, onBuyNow, onClose, toast, onSeller, onChat, onOpenLot }) {
   const fixed = a.kind === 'fixed';
   const { wish, cart, toggle } = useShop();
   const [rev, setRev] = useState(null);
@@ -90,6 +91,7 @@ export default function ProductSheet({ a, user, live, canBuyNow, onBuyNow, onClo
           ))}
         </>
       )}
+      {onOpenLot && <Look ids={[a.id]} onOpen={(id) => { onClose(); onOpenLot(id); }} />}
       <button className="btn btn-ghost btn-block" style={{ marginTop: 12 }} onClick={() => shareLot(a, toast)}><Share2 size={18} /> Share this product</button>
     </Sheet>
   );

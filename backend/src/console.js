@@ -499,6 +499,6 @@ export async function dashboardExtras() {
     recentUsers: recentUsers.map((u) => ({ ...u, at: n(u.at), suspended: !!n(u.suspended) })),
     recentShows: recentShows.map((s) => ({ ...s, startsAt: s.startsAt ? n(s.startsAt) : null })),
     recentOrders: recentOrders.map((r) => orderRow(r, pct)),
-    open: { disputes: await c("SELECT COUNT(*) AS c FROM disputes WHERE status = 'open'"), reports: await c("SELECT COUNT(*) AS c FROM reports WHERE status = 'open'"), flags: await c("SELECT COUNT(*) AS c FROM chat_flags WHERE status = 'new'"), approvals: await c("SELECT COUNT(*) AS c FROM users WHERE seller_status = 'pending'"), messages: await c("SELECT COUNT(*) AS c FROM contact_messages WHERE status = 'new'"), needsShipping: await c("SELECT COUNT(*) AS c FROM orders o WHERE o.status IN ('paid','paid_simulated') AND o.refunded_at IS NULL") },
+    open: { risk: await c("SELECT COUNT(*) AS c FROM listing_risk WHERE status = 'open' AND level = 'high'"), disputes: await c("SELECT COUNT(*) AS c FROM disputes WHERE status = 'open'"), reports: await c("SELECT COUNT(*) AS c FROM reports WHERE status = 'open'"), flags: await c("SELECT COUNT(*) AS c FROM chat_flags WHERE status = 'new'"), approvals: await c("SELECT COUNT(*) AS c FROM users WHERE seller_status = 'pending'"), messages: await c("SELECT COUNT(*) AS c FROM contact_messages WHERE status = 'new'"), needsShipping: await c("SELECT COUNT(*) AS c FROM orders o WHERE o.status IN ('paid','paid_simulated') AND o.refunded_at IS NULL") },
   };
 }

@@ -322,6 +322,13 @@ ALTER TABLE auctions ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'auctio
 ALTER TABLE auctions ADD COLUMN IF NOT EXISTS stock INTEGER;
 ALTER TABLE auctions ADD COLUMN IF NOT EXISTS color TEXT;
 ALTER TABLE auctions ADD COLUMN IF NOT EXISTS good_for TEXT;
+CREATE TABLE IF NOT EXISTS listing_risk (
+  auction_id INTEGER PRIMARY KEY, score INTEGER NOT NULL DEFAULT 0, level TEXT NOT NULL DEFAULT 'low', reasons TEXT NOT NULL DEFAULT '[]',
+  ai_note TEXT, status TEXT NOT NULL DEFAULT 'open', reviewed_by INTEGER, reviewed_at BIGINT, scored_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_risk_queue ON listing_risk(status, score DESC);
+CREATE TABLE IF NOT EXISTS media_hashes (hash TEXT NOT NULL, auction_id INTEGER NOT NULL, seller_id INTEGER NOT NULL, PRIMARY KEY (hash, auction_id));
+CREATE INDEX IF NOT EXISTS idx_media_hash ON media_hashes(hash);
 ALTER TABLE listings ADD COLUMN IF NOT EXISTS good_for TEXT;
 ALTER TABLE auctions ADD COLUMN IF NOT EXISTS keywords TEXT;
 ALTER TABLE auctions ADD COLUMN IF NOT EXISTS embedding TEXT;

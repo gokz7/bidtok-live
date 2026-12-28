@@ -3,6 +3,7 @@ import { ShoppingCart, Trash2 } from 'lucide-react';
 import { api, mediaUrl } from '../api.js';
 import { money, PageHead, Empty, Sheet } from '../ui.jsx';
 import { useShop } from '../store.jsx';
+import Look from './Look.jsx';
 
 export default function Cart({ onBack, onOpen, onOrders, onAddress, toast }) {
   const { refresh, toggle } = useShop();
@@ -87,6 +88,7 @@ export default function Cart({ onBack, onOpen, onOrders, onAddress, toast }) {
           </div>
         </div>
       ))}
+      {items && items.length > 0 && <Look ids={items.map((a) => a.id)} onOpen={onOpen} style={{ marginBottom: 90 }} />}
       {items && items.length > 0 && (
         <div className="cartbar">
           <div className="total"><span className="mini">Total ({buyable.length} item{buyable.length === 1 ? '' : 's'})</span><b className="num">{money(total)}</b></div>

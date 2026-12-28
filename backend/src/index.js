@@ -35,6 +35,9 @@ import { CATEGORIES, CONDITIONS, SUGGESTED_TAGS, cleanGoodFor, goodForList } fro
 import { listProfiles, addProfile, saveListing, getListing, listListings, publishListing, deleteListing, listingProblems, saveShow, getShow, scheduleShow, cancelShow, listShows, showProblems, showConsole, startShow, startLot, endLotNow, endShow, showLiveInfo, removeOwnAuction } from './sell.js';
 import { isAdminEmail, adminOnly, stats as adminStats, users as adminUsers, adminShows, adminListings, adminOrders, removeAuction, takedownShow, setSuspended, clearAll } from './admin.js';
 import * as cx from './console.js'
+import { priceCoach } from './pricecoach.js'
+import { completeTheLook } from './pairs.js'
+import { scoreLot, scanUnscored, riskQueue, riskSummary, riskReview } from './risk.js'
 import * as askme from './askme.js'
 import { suggestFromPhoto, draftPitch, suggestTags } from './suggest.js'
 import { vetTags } from './tags.js'
@@ -60,6 +63,7 @@ const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(here, '..', 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 await seed(); // only seeds when the database is empty
+setTimeout(() => scanUnscored(500).catch(() => {}), 25_000).unref(); // score the listings that were there before risk scoring existed (rules only, no AI)
 setTimeout(() => embedPending(), 15_000).unref(); // give every product a meaning vector (one batch request)
 await ensureDemoBuyer(); // the buyer-only demo login (also added to databases seeded before it existed)
 await cx.initCategories();
@@ -313,6 +317,13 @@ app.get('/api/genie/search', auth, h(async (req) => {
   }
   return filterLots(lots, f, sem);
 }));
+// Complete the look: items that go with the ones you are viewing or have in your cart
+app.get('/api/genie/pairs', auth, rateLimit('pairs', 40, 60_000, (r) => r.user.id), h(async (req) => {
+  const ids = [...new Set(String(req.query.ids || '').split(',').map((x) => Number(x)).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 6);
+  if (!ids.length) return { items: [] };
+  const lots = (await listAuctions(null)).map(view).filter((a) => a.sellerId !== req.user.id);
+  return { items: await completeTheLook(ids, lots, 8) };
+}));
 // Genie chat: one message in, updated filters + a code-written reply + tap-to-answer chips out.
 app.post('/api/genie/chat', auth, rateLimit('geniechat', 20, 60_000, (r) => r.user.id), h(async (req) => {
   const lots = (await listAuctions(null)).map(view).filter((a) => a.status === 'active' && a.sellerId !== req.user.id);
@@ -363,7 +374,7 @@ async function alertsFor(key, event) {
   } catch (e) { console.error('genie alerts:', e.message); }
 }
 let embedTimer = null;
-bus.on('lot:new', (id) => { alertsFor(id, 'new'); clearTimeout(embedTimer); embedTimer = setTimeout(() => embedPending(), 800); }); // new product -> its meaning vector
+bus.on('lot:new', (id) => { scoreLot(id, { ai: true }).catch((e) => console.error('risk:', e.message)); alertsFor(id, 'new'); clearTimeout(embedTimer); embedTimer = setTimeout(() => embedPending(), 800); }); // new product -> its meaning vector
 bus.on('lot:live', (key) => { alertsFor(key, 'live'); });
 
 app.post('/api/genie/parse', auth, rateLimit('genie', 15, 60_000, (r) => r.user.id), h((req) => genieParse(req.body?.text)));
@@ -593,6 +604,17 @@ app.put('/api/admin/c/categories/:id', ...adm(async (req) => cx.editCategory(req
 app.delete('/api/admin/c/categories/:id', ...adm(async (req) => cx.deleteCategory(req.user.id, toId(req.params.id))));
 app.get('/api/admin/c/disputes', ...adm(async (req) => cx.adminDisputes(pageQ(req))));
 app.post('/api/admin/c/disputes/:id/resolve', ...adm(async (req) => cx.resolveDispute(req.user.id, toId(req.params.id), req.body?.action, req.body?.note)));
+// Risk review: listings scored by plain rules (price, photo reuse, seller age, contact text, reports) plus an AI reading of the text
+app.get('/api/admin/c/risk', ...adm(async (req) => riskQueue(req.query, cx.pg(req.query))));
+app.get('/api/admin/c/risk/summary', ...adm(async () => riskSummary()));
+app.post('/api/admin/c/risk/scan', ...adm(async () => ({ ok: true, scanned: await scanUnscored(500) })));
+app.post('/api/admin/c/risk/:id/recheck', ...adm(async (req) => { const r = await scoreLot(toId(req.params.id), { ai: true }); if (!r) throw new HttpError(404, 'Listing not found'); return { ok: true, ...r }; }));
+app.post('/api/admin/c/risk/:id/review', ...adm(async (req) => {
+  const id = toId(req.params.id);
+  const r = await riskReview(req.user.id, id, req.body?.action, { removeAuction });
+  if (req.body?.action === 'takedown') { lotClosed(await getAuction(id)); lobbyUpdate(); }
+  return r;
+}));
 app.get('/api/admin/c/reports', ...adm(async (req) => cx.adminReports(pageQ(req))));
 app.post('/api/admin/c/reports/:id/resolve', ...adm(async (req) => {
   const r = await cx.resolveReport(req.user.id, toId(req.params.id), req.body?.action, req.body?.note, { removeAuction, takedownShow, setSuspended });
@@ -654,6 +676,7 @@ app.put('/api/listings/:id/tags', auth, rateLimit('lsttags', 60, 600_000, (r) =>
   if (l.auction_id) await db.run('UPDATE auctions SET good_for = ?, embedding = NULL WHERE id = ? AND seller_id = ?', tags, l.auction_id, req.user.id); // the meaning vector is rebuilt
   return { ok: true, goodFor: goodForList(tags) };
 }));
+app.post('/api/sell/price-coach', auth, rateLimit('pcoach', 15, 60_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return priceCoach(req.body); }));
 app.post('/api/sell/ai-script', auth, rateLimit('aiscript', 10, 60_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return draftPitch(req.body?.facts, req.body?.langs); }));
 app.get('/api/sell/options', auth, h(async (req) => { sellerOnly(req); return { categories: CATEGORIES, conditions: CONDITIONS, tags: SUGGESTED_TAGS, profiles: await listProfiles(req.user.id) }; }));
 app.post('/api/shipping-profiles', auth, rateLimit('sp', 20, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return addProfile(req.user.id, req.body || {}); }));

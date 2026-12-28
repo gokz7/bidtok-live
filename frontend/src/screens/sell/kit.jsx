@@ -201,6 +201,32 @@ export function Seg({ value, options, onChange }) {
   );
 }
 
+// Price coach: what similar items on ShopOn sell for. One tap, one request. The range is worked out from real prices; the AI only words the tip.
+export function PriceCoach({ getBody, onUse }) {
+  const [r, setR] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  async function ask() {
+    setBusy(true); setErr('');
+    try { setR(await api.post('/api/sell/price-coach', getBody())); } catch (e) { setErr(e.message); setR(null); } finally { setBusy(false); }
+  }
+  const rs = (v) => '₹' + Number(v).toLocaleString('en-IN');
+  return (
+    <div className="pc">
+      <button type="button" className="gf-ai" disabled={busy} onClick={ask}>{busy ? 'Checking similar items...' : 'Price coach: what do similar items sell for?'}</button>
+      {err && <p className="mini gf-note">{err}</p>}
+      {r && !r.enough && <p className="mini gf-note">{r.note}</p>}
+      {r && r.enough && (
+        <div className="pc-card">
+          <div className="pc-range"><span><em>Low</em><b>{rs(r.low)}</b></span><span className="mid"><em>Typical</em><b>{rs(r.mid)}</b></span><span><em>High</em><b>{rs(r.high)}</b></span></div>
+          <p>{r.tip}</p>
+          <p className="mini">Based on {r.n} {r.basis === 'similar' ? 'similar items' : `items in ${r.category}`} on ShopOn{r.by === 'ai' ? '. Tip worded by AI' : ''}.</p>
+          {r.examples?.length > 0 && <p className="mini">e.g. {r.examples.map((x) => `${x.title} ${rs(x.price)}`).join(' · ')}</p>}
+          {onUse && <button type="button" className="pc-use" onClick={() => onUse(r.suggested)}>Use {rs(r.suggested)}</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Money({ value, onChange, placeholder, max = 1000000, ...p }) {
   return (
     <div className="money"><span>₹</span><input inputMode="numeric" placeholder={placeholder} value={value ?? ''} onChange={(e) => { const d = e.target.value.replace(/\D/g, '').slice(0, String(max).length); onChange(d === '' ? null : Math.min(Number(d), max)); }} {...p} /></div>

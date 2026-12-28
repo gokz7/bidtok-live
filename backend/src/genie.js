@@ -51,7 +51,7 @@ function wordHit(token, hay) {
 }
 const STOP = new Set(['a', 'an', 'the', 'i', 'need', 'want', 'looking', 'for', 'show', 'me', 'with', 'and', 'in', 'style', 'please', 'under', 'below', 'above', 'over', 'rs', 'inr', 'seller', 'star', 'stars', 'rating', 'than', 'less', 'more', 'live', 'auction', 'auctions', 'of', 'to', 'on', 'it', 'is', 'its', 'should', 'be', 'also', 'give', 'find', 'get', 'make', 'only', 'ones', 'cheaper', 'cheap', 'costlier', 'expensive', 'pricier', 'lower', 'higher', 'premium', 'any', 'other', 'different', 'colour', 'colours', 'color', 'colors', 'start', 'over', 'reset', 'budget', 'price', 'show', 'something', 'one']);
 
-const toCard = (a) => ({ id: a.id, title: a.title, subtitle: a.subtitle, emoji: a.emoji, imageUrl: a.imageUrl, category: a.category, kind: a.kind, price: a.currentBid, live: !!(a.streaming || a.aiHost), sellerId: a.sellerId, sellerName: a.sellerName, rating: a.sellerRating, reviews: a.sellerReviews, color: a.color, condition: a.condition, endsAt: a.kind === 'auction' ? a.endsAt : null });
+export const toCard = (a) => ({ id: a.id, title: a.title, subtitle: a.subtitle, emoji: a.emoji, imageUrl: a.imageUrl, category: a.category, kind: a.kind, price: a.currentBid, live: !!(a.streaming || a.aiHost), sellerId: a.sellerId, sellerName: a.sellerName, rating: a.sellerRating, reviews: a.sellerReviews, color: a.color, condition: a.condition, endsAt: a.kind === 'auction' ? a.endsAt : null });
 
 export function filterLots(lots, f, sem = null) {
   const toks = words(f.q).filter((w) => !STOP.has(w));

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Video, Bot, Sparkles } from 'lucide-react';
 import { shrinkPhoto } from '../photoAI.js';
-import { AiTag, AiSwitch, aiSuggestOn, GoodFor } from './sell/kit.jsx';
+import { AiTag, AiSwitch, aiSuggestOn, GoodFor, PriceCoach } from './sell/kit.jsx';
 import { api, uploadMedia, getConfig } from '../api.js';
 import { CATEGORIES, CAT_EMOJI } from '../ui.jsx';
 import CatIcon from '../CatIcon.jsx';
@@ -132,7 +132,8 @@ export default function GoLive({ user, onCreated, toast }) {
       <div><label className="label">Good for (optional)</label><GoodFor value={f.goodFor} onChange={(goodFor) => edit({ goodFor })} suggestFrom={() => ({ title: f.title, description: [f.subtitle, f.keywords].filter(Boolean).join('. '), category: f.category })} /></div>
       {fixed ? (
         <div className="row2">
-          <div><label className="label">Price (₹)</label><input className="input" inputMode="numeric" value={f.price} onChange={set('price')} /></div>
+          <div><label className="label">Price (₹)</label><input className="input" inputMode="numeric" value={f.price} onChange={set('price')} />
+            <PriceCoach getBody={() => ({ category: f.category, title: f.title, condition: f.condition, price: f.price })} onUse={(p) => edit({ price: String(p) })} /></div>
           <div><label className="label">Stock (units)</label><input className="input" inputMode="numeric" value={f.stock} onChange={set('stock')} /></div>
         </div>
       ) : (
