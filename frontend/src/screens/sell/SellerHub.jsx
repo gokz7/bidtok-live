@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Radio, Plus, CalendarPlus, Package, LayoutDashboard, Search, Trash2, Pencil, Ban, Bot } from 'lucide-react';
 import { api, mediaUrl } from '../../api.js';
 import { PageHead, Empty, Confirm, money } from '../../ui.jsx';
-import { Seg, isVideo } from './kit.jsx';
+import { Seg, isVideo, GoodFor } from './kit.jsx';
+import { Sheet } from '../../ui.jsx';
 
 const FMT = { auction: 'Auction', buy_now: 'Buy It Now', giveaway: 'Giveaway' };
 const when = (ms) => (ms ? new Date(ms).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'No date yet');
@@ -70,6 +71,9 @@ function Inventory({ nav, onOpen, toast }) {
   const [f, setF] = useState('all');
   const [items, setItems] = useState(null);
   const [ask, setAsk] = useState(null);
+  const [tagFor, setTagFor] = useState(null); // the listing whose Good for tags are being edited
+  const [tags, setTags] = useState([]);
+  async function saveTags() { try { await api.put(`/api/listings/${tagFor.id}/tags`, { goodFor: tags }); toast('Tags saved'); setTagFor(null); load(); } catch (e) { toast(e.message); } }
   const load = useCallback(() => api.get('/api/listings').then((r) => setItems(r.listings)).catch((e) => toast(e.message)), [toast]);
   useEffect(() => { load(); }, [load]);
   const shown = (items || []).filter((l) => f === 'all' || l.status === f);
@@ -89,11 +93,18 @@ function Inventory({ nav, onOpen, toast }) {
               {l.status === 'draft' && <button onClick={() => nav('listing', { id: l.id })}><Pencil size={14} />Continue</button>}
               {l.auctionId && <button onClick={() => onOpen(l.auctionId)}>View</button>}
               {l.auctionId && l.format === 'buy_now' && <button onClick={() => nav('post', { lot: l.auctionId })}><Bot size={14} />AI avatar video</button>}
+              {l.auctionId && l.format === 'buy_now' && <button onClick={() => { setTagFor(l); setTags(l.goodFor || []); }}>Good for{l.goodFor?.length ? ` (${l.goodFor.length})` : ''}</button>}
               <button className="dng" onClick={() => setAsk(l)}><Trash2 size={14} />Delete</button>
             </div>
           </div>
         </div>
       ))}
+      {tagFor && (
+        <Sheet title="Good for" onClose={() => setTagFor(null)} footer={<button className="btn btn-accent btn-block" onClick={saveTags}>Save tags</button>}>
+          <p className="mini" style={{ margin: '0 0 8px' }}>{tagFor.title}. Tag only what is true for this item.</p>
+          <GoodFor value={tags} onChange={setTags} suggestFrom={() => ({ title: tagFor.title, description: tagFor.description, category: tagFor.category })} />
+        </Sheet>
+      )}
       {ask && <Confirm title="Delete this listing?" text={ask.auctionId ? 'It will be taken off sale right away. Orders already placed are not affected.' : 'It will also be removed from any shows that use it.'} ok="Delete" onYes={() => del(ask)} onNo={() => setAsk(null)} />}
     </div>
   );

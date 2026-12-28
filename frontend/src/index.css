@@ -1200,3 +1200,11 @@ input[type='date'].input { color-scheme: dark; }
 .gf-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .gf-chip{border:1px solid #e3cdd6;background:#fff;color:#333;border-radius:999px;padding:6px 12px;font-size:13px}
 .gf-chip.on{background:#e0245e;border-color:#e0245e;color:#fff;font-weight:700}
+
+.gf-add{display:flex;gap:8px;margin-top:8px}
+.gf-add input{flex:1;min-width:0}
+.gf-add button{border:0;border-radius:12px;padding:0 16px;background:#e0245e;color:#fff;font-weight:700}
+.gf-add button:disabled{opacity:.4}
+.gf-ai{margin-top:8px;border:1px solid #e0245e;background:#fff;color:#c0124a;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:700}
+.gf-ai:disabled{opacity:.6}
+.gf-note{margin:6px 0 0;color:#6b4b58}

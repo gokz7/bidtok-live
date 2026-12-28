@@ -53,6 +53,17 @@ http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] })); return;
     }
+    if (sys.startsWith('You suggest who an item is good for')) { // tag suggestions from the description
+      const txt = j.contents?.[0]?.parts?.[0]?.text || '';
+      if (txt.includes('mockfail')) { res.writeHead(500); res.end('oops'); return; }
+      const out = { goodFor: [], custom: [] };
+      if (/lightweight/i.test(txt)) out.goodFor.push('Elderly', 'Travel');
+      if (/grip/i.test(txt)) out.custom.push('wet surfaces');
+      if (/junk/i.test(txt)) out.custom.push('best', 'call 9876543210 now', 'x');
+      if (/many/i.test(txt)) out.custom.push('small spaces', 'daily commute', 'gym bags', 'extra fourth');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] })); return;
+    }
     if (sys.startsWith('You turn a shopper')) { // Genie: typed sentence -> filters
       const msg = (j.contents?.[0]?.parts?.[0]?.text.match(/Shopper message: \"\"\"([\s\S]*?)\"\"\"/) || [])[1] || '';
       if (msg.includes('mockfail')) { res.writeHead(500); res.end('oops'); return; }

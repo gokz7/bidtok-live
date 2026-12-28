@@ -2,6 +2,7 @@
 import { db, tx } from './db.js';
 import { HttpError, createAuction, MAX_STOCK } from './auctions.js';
 import { CATEGORIES, CONDITIONS, cleanGoodFor, goodForList } from './categories.js';
+import { vetTags } from './tags.js';
 
 const MAX_LISTINGS = 500, MAX_SHOWS = 100, MAX_ITEMS = 50, MAX_MEDIA = 10, MAX_PROFILES = 20;
 const TIME_LIMITS = [10, 15, 20, 30, 45, 60, 90, 120];
@@ -96,13 +97,13 @@ export async function saveListing(userId, id, b, cleanMedia) {
     if (cur.status === 'published') throw new HttpError(409, 'Published listings can’t be edited here yet. Delete it and list it again.');
     await db.run(`UPDATE listings SET title=?, description=?, category=?, subcategory=?, item_condition=?, brand=?, model=?, sku=?, size=?, color=?, quantity=?, cost=?, format=?, price=?,
       buy_now_price=?, time_limit=?, sudden_death=?, prebids=?, sequential=?, shipping_id=?, hazmat=?, media=?, updated_at=? WHERE id=?`, ...vals, id);
-    await db.run('UPDATE listings SET good_for=? WHERE id=?', cleanGoodFor(b.goodFor) || null, id);
+    await db.run('UPDATE listings SET good_for=? WHERE id=?', (await vetTags(b.goodFor)) || null, id);
     return getListing(userId, id);
   }
   if (Number((await db.get('SELECT COUNT(*) AS n FROM listings WHERE user_id = ?', userId)).n) >= MAX_LISTINGS) throw new HttpError(409, `You can keep up to ${MAX_LISTINGS} listings`);
   const nid = await db.insert(`INSERT INTO listings (user_id, status, title, description, category, subcategory, item_condition, brand, model, sku, size, color, quantity, cost, format, price,
     buy_now_price, time_limit, sudden_death, prebids, sequential, shipping_id, hazmat, media, updated_at, created_at) VALUES (?, 'draft', ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, userId, ...vals, Date.now());
-  await db.run('UPDATE listings SET good_for=? WHERE id=?', cleanGoodFor(b.goodFor) || null, nid);
+  await db.run('UPDATE listings SET good_for=? WHERE id=?', (await vetTags(b.goodFor)) || null, nid);
   return getListing(userId, nid);
 }
 

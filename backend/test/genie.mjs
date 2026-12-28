@@ -134,7 +134,7 @@ r = await call('POST', '/api/genie/alerts', B, { filters: { category: 'Fashion',
 const gf = (b) => mk({ category: 'Home & Garden', price: 900, ...b });
 r = await gf({ title: 'Garden trowel steel', subtitle: 'Heavy steel trowel', goodFor: ['Professionals'] });
 const heavyId = r.data.auction.id;
-r = await gf({ title: 'Garden trowel light', subtitle: 'Easy grip trowel', goodFor: ['Elderly', 'Gift', 'Nonsense'], keywords: 'lightweight easy grip' });
+r = await gf({ title: 'Garden trowel light', subtitle: 'Easy grip trowel', goodFor: ['Elderly', 'Gift', 'x'], keywords: 'lightweight easy grip' });
 check('seller can tag who an item is good for (unknown tags dropped)', r.status === 200 && JSON.stringify(r.data.auction.goodFor) === '["Elderly","Gift"]', JSON.stringify(r.data.auction.goodFor));
 const lightId = r.data.auction.id;
 r = await q({ category: 'Home & Garden', for: 'Elderly' }); check('"good for" ranks tagged items first and hides nothing', r.data.results[0].id === lightId && r.data.results.some((x) => x.id === heavyId), JSON.stringify(r.data.results.slice(0, 2).map((x) => x.title)));
@@ -144,11 +144,26 @@ r = await call('POST', '/api/genie/parse', B, { text: 'a gift for kids mockfail'
 r = await chat('something for my grandpa'); check('chat keeps the situation', r.data.filters.for === 'Elderly' && r.data.filters.hint.length > 3 && r.data.count >= 2, JSON.stringify(r.data.filters));
 r = await call('POST', '/api/genie/alerts', B, { filters: { category: 'Home & Garden', for: 'Elderly', hint: 'light' } }); check('an alert drops the ranking-only fields', r.status === 200 && r.data.name === 'Home & Garden', JSON.stringify(r.data));
 
-r = await call('POST', '/api/listings', S, { title: 'Draft with tags', category: 'Home & Garden', goodFor: ['Kids', 'Travel', 'Bogus'] });
+r = await call('POST', '/api/listings', S, { title: 'Draft with tags', category: 'Home & Garden', goodFor: ['Kids', 'Travel', 'x'] });
 check('a draft listing keeps its Good for tags', r.status === 200 && JSON.stringify(r.data.goodFor) === '["Kids","Travel"]', JSON.stringify(r.data).slice(0, 200));
 const did = r.data.id;
 r = await call('PUT', '/api/listings/' + did, S, { title: 'Draft with tags', category: 'Home & Garden', goodFor: ['Gift'] });
 check('and can change them', JSON.stringify(r.data.goodFor) === '["Gift"]', JSON.stringify(r.data.goodFor));
+
+
+// ---------- typed tags + AI tag suggestions from the description
+r = await gf({ title: 'Typed tags trowel', goodFor: ['Gift', 'hostel students', 'BEST', 'x', 'call 9876543210 now', 'Wet surfaces', 'wet surfaces', 'Cricket fans', 'Extra fourth'] });
+check('typed tags are cleaned: vague, tiny, phone-number and duplicate ones dropped, max 3 custom', r.status === 200 && JSON.stringify(r.data.auction.goodFor) === '["Gift","Hostel students","Wet surfaces","Cricket fans"]', JSON.stringify(r.data.auction.goodFor));
+r = await q({ q: 'hostel' }); check('a typed tag is searchable by its words', r.data.results.some((x) => x.title === 'Typed tags trowel'));
+r = await call('POST', '/api/sell/ai-tags', S, { title: 'Lightweight grip gloves', description: 'Lightweight gloves with a rubber grip palm', category: 'Home & Garden' });
+check('AI suggests tags from the description', r.data.ok && r.data.tags.includes('Elderly') && r.data.tags.includes('Wet surfaces'), JSON.stringify(r.data));
+r = await call('POST', '/api/sell/ai-tags', S, { title: 'Plain thing', description: 'Plain thing for sale today junk' }); check('junk, vague and phone-number tags from the AI are dropped', r.data.ok === false && r.data.reason === 'unclear', JSON.stringify(r.data));
+r = await call('POST', '/api/sell/ai-tags', S, { title: 'Many things', description: 'many many many things here' }); check('the AI is capped at three custom tags', r.data.ok && r.data.tags.length === 3, JSON.stringify(r.data));
+r = await call('POST', '/api/sell/ai-tags', S, { title: 'Lightweight grip gloves mockfail', description: 'Lightweight gloves with grip' }); check('if the AI fails, the seller is told and nothing is saved', r.data.ok === false && r.data.reason === 'busy');
+r = await call('POST', '/api/sell/ai-tags', S, { title: 'ab', description: '' }); check('too little text is refused', r.status === 400);
+r = await call('POST', '/api/sell/ai-tags', B, { title: 'Lightweight grip gloves', description: 'Lightweight gloves' }); check('buyers cannot use it', r.status === 403);
+r = await call('PUT', '/api/listings/999999/tags', S, { goodFor: ['Gift'] }); check('tags for a listing that is not yours or missing give 404', r.status === 404);
+r = await call('PUT', '/api/listings/' + did + '/tags', S, { goodFor: ['Kids', 'Rainy days'] }); check('a seller can retag a listing', r.data.ok && JSON.stringify(r.data.goodFor) === '["Kids","Rainy days"]', JSON.stringify(r.data));
 
 // ---- typed sentence -> filters
 const parse = (text, t = B) => call('POST', '/api/genie/parse', t, { text });

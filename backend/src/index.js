@@ -36,7 +36,8 @@ import { listProfiles, addProfile, saveListing, getListing, listListings, publis
 import { isAdminEmail, adminOnly, stats as adminStats, users as adminUsers, adminShows, adminListings, adminOrders, removeAuction, takedownShow, setSuspended, clearAll } from './admin.js';
 import * as cx from './console.js'
 import * as askme from './askme.js'
-import { suggestFromPhoto, draftPitch } from './suggest.js'
+import { suggestFromPhoto, draftPitch, suggestTags } from './suggest.js'
+import { vetTags } from './tags.js'
 import { readFilters, filterLots, genieParse, genieChat, genieInsights, pickLots, runAlerts, alertName, alertable, alertFilters } from './genie.js'
 import { embedPending, embedQuery, vectors } from './embed.js'
 import { embedOn } from './gemini.js'
@@ -441,7 +442,7 @@ app.post('/api/auctions', auth, rateLimit('lot', 20, 600_000, (r) => r.user.id),
       emoji: String(b.emoji || '\u{1F4E6}').slice(0, 8), category: b.category,
       condition: String(b.condition || '').slice(0, 30), size: String(b.size || '').slice(0, 20),
       price: int(b.price), stock: int(b.stock), imageUrl: cleanUrl(b.imageUrl), videoUrl: cleanUrl(b.videoUrl),
-      goodFor: cleanGoodFor(b.goodFor) || null, color: String(b.color || '').slice(0, 30), keywords: String(b.keywords || '').slice(0, 300),
+      goodFor: (await vetTags(b.goodFor)) || null, color: String(b.color || '').slice(0, 30), keywords: String(b.keywords || '').slice(0, 300),
     };
     if (f.title.length < 3 || f.title.length > 80) throw new HttpError(400, 'Title must be 3-80 characters');
     if (!CATEGORIES.includes(f.category)) throw new HttpError(400, 'Pick a category');
@@ -641,6 +642,18 @@ const sellerOnly = (req) => { if (req.user.role !== 'seller') throw new HttpErro
 const media = (u) => cleanUrl(u);
 const sid = (req) => { const n = Number(req.params.id); if (!Number.isInteger(n) || n < 1) throw new HttpError(400, 'Bad id'); return n; };
 app.post('/api/sell/suggest', auth, rateLimit('suggest', 12, 60_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return suggestFromPhoto(req.body?.image, req.body?.hint); }));
+app.post('/api/sell/ai-tags', auth, rateLimit('aitags', 10, 60_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return suggestTags(req.body); }));
+// change the "Good for" tags of one of my published products (also used to tag older products)
+app.put('/api/listings/:id/tags', auth, rateLimit('lsttags', 60, 600_000, (r) => r.user.id), h(async (req) => {
+  sellerOnly(req);
+  const id = toId(req.params.id);
+  const l = await db.get('SELECT id, auction_id FROM listings WHERE id = ? AND user_id = ?', id, req.user.id);
+  if (!l) throw new HttpError(404, 'Listing not found');
+  const tags = (await vetTags(req.body?.goodFor)) || null;
+  await db.run('UPDATE listings SET good_for = ? WHERE id = ?', tags, id);
+  if (l.auction_id) await db.run('UPDATE auctions SET good_for = ?, embedding = NULL WHERE id = ? AND seller_id = ?', tags, l.auction_id, req.user.id); // the meaning vector is rebuilt
+  return { ok: true, goodFor: goodForList(tags) };
+}));
 app.post('/api/sell/ai-script', auth, rateLimit('aiscript', 10, 60_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return draftPitch(req.body?.facts, req.body?.langs); }));
 app.get('/api/sell/options', auth, h(async (req) => { sellerOnly(req); return { categories: CATEGORIES, conditions: CONDITIONS, tags: SUGGESTED_TAGS, profiles: await listProfiles(req.user.id) }; }));
 app.post('/api/shipping-profiles', auth, rateLimit('sp', 20, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return addProfile(req.user.id, req.body || {}); }));

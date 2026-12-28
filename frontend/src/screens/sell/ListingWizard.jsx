@@ -137,7 +137,7 @@ export default function ListingWizard({ id, onClose, onDone, toast }) {
                 <Field label="Size"><input className="input" maxLength={20} value={f.size} onChange={(e) => set({ size: e.target.value })} placeholder="e.g. UK 9" /></Field>
                 <Field label="Colour" ai={aiKeys.includes('color')}><input className="input" maxLength={30} value={f.color} onChange={(e) => set({ color: e.target.value })} placeholder="e.g. Red/Black" /></Field>
               </div>
-              <Field label="Good for" hint="Optional. Pick up to 4. Buyers looking for a gift, or for someone in particular, find these first."><GoodFor value={f.goodFor} onChange={(goodFor) => set({ goodFor })} /></Field>
+              <Field label="Good for" hint="Optional. Pick up to 4, and add up to 3 of your own. Buyers looking for a gift, or for someone in particular, find these first. Tag only what is true for your item."><GoodFor value={f.goodFor} onChange={(goodFor) => set({ goodFor })} suggestFrom={() => ({ title: f.title, description: f.description, category: f.category })} /></Field>
               <Field label="SKU" hint="Your own product code. Only you see it."><input className="input" maxLength={40} value={f.sku} onChange={(e) => set({ sku: e.target.value })} placeholder="Optional" /></Field>
             </>
           )}

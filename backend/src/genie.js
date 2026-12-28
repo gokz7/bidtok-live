@@ -66,19 +66,19 @@ export function filterLots(lots, f, sem = null) {
     if (f.condition && a.condition !== f.condition) return false;
     if (skip !== 'color' && f.color && !f.soft && !(a.color || '').split('/').includes(f.color)) return false; // photo search: colour ranks, it does not hide (older items have no colour tag)
     if (toks.length && !softQ) {
-      const hay = words(`${a.title} ${a.subtitle || ''} ${a.keywords || ''} ${a.category} ${a.color || ''}`);
+      const hay = words(`${a.title} ${a.subtitle || ''} ${a.keywords || ''} ${(a.goodFor || []).join(' ')} ${a.category} ${a.color || ''}`);
       if (!toks.every((t) => wordHit(t, hay))) return false;
     }
     return true;
   };
-  const overlap = (a) => { if (!softQ) return 0; const colourPts = f.soft && f.color && (a.color || '').split('/').includes(f.color) ? 2 : 0; if (!toks.length) return colourPts; const hay = words(`${a.title} ${a.subtitle || ''} ${a.keywords || ''} ${a.category} ${a.color || ''}`); return colourPts + toks.filter((t) => wordHit(t, hay)).length; };
+  const overlap = (a) => { if (!softQ) return 0; const colourPts = f.soft && f.color && (a.color || '').split('/').includes(f.color) ? 2 : 0; if (!toks.length) return colourPts; const hay = words(`${a.title} ${a.subtitle || ''} ${a.keywords || ''} ${(a.goodFor || []).join(' ')} ${a.category} ${a.color || ''}`); return colourPts + toks.filter((t) => wordHit(t, hay)).length; };
   const pass = lots.filter((a) => ok(a));
   const rated = f.rating ? pass.filter((a) => a.sellerRating !== null && a.sellerRating >= f.rating) : pass;
   const unrated = f.rating ? pass.filter((a) => a.sellerRating === null) : [];
   const hintToks = words(f.hint).filter((w) => !STOP.has(w));
   const extra = (a) => {
     let n = f.for && (a.goodFor || []).includes(f.for) ? 4 : 0;
-    if (hintToks.length) { const hay = words(`${a.title} ${a.subtitle || ''} ${a.keywords || ''}`); n += Math.min(3, hintToks.filter((t) => wordHit(t, hay)).length); }
+    if (hintToks.length) { const hay = words(`${a.title} ${a.subtitle || ''} ${a.keywords || ''} ${(a.goodFor || []).join(' ')}`); n += Math.min(3, hintToks.filter((t) => wordHit(t, hay)).length); }
     return n;
   };
   const ov = new Map(pass.map((a) => [a.id, overlap(a) + extra(a)]));

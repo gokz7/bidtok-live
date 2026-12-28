@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, X, Check, Plus, Camera, Upload, Star, ArrowLeft, ArrowRight, Trash2 } from 'lucide-react';
-import { uploadMedia, mediaUrl } from '../../api.js';
+import { uploadMedia, mediaUrl, api } from '../../api.js';
 import { Sheet } from '../../ui.jsx';
 
 export const isVideo = (u) => /\.(mp4|webm|mov)$/i.test(u || '');
@@ -49,10 +49,46 @@ export function AiSwitch({ on, onChange }) {
 }
 // "Good for": who an item suits. Up to four; buyers searching for a gift or for someone in particular find these first.
 export const GOOD_FOR = ['Gift', 'Elderly', 'Kids', 'Beginners', 'Students', 'Travel', 'Home use', 'Professionals'];
-export function GoodFor({ value = [], onChange }) {
+export function GoodFor({ value = [], onChange, suggestFrom }) {
   const on = Array.isArray(value) ? value : [];
-  const flip = (t) => onChange(on.includes(t) ? on.filter((x) => x !== t) : on.length >= 4 ? on : [...on, t]);
-  return <div className="gf-row">{GOOD_FOR.map((t) => <button type="button" key={t} className={'gf-chip' + (on.includes(t) ? ' on' : '')} aria-pressed={on.includes(t)} onClick={() => flip(t)}>{t}</button>)}</div>;
+  const fixed = on.filter((t) => GOOD_FOR.includes(t)); const custom = on.filter((t) => !GOOD_FOR.includes(t));
+  const [txt, setTxt] = useState(''); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
+  const flip = (t) => { setNote(''); onChange(on.includes(t) ? on.filter((x) => x !== t) : fixed.length >= 4 ? on : [...on, t]); };
+  const add = () => {
+    const t = txt.replace(/[^\p{L}\p{N}\s-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 20);
+    if (t.length < 3) { setNote('Type at least 3 letters.'); return; }
+    if (custom.length >= 3) { setNote('You can add up to 3 of your own tags.'); return; }
+    if (on.some((x) => x.toLowerCase() === t.toLowerCase())) { setTxt(''); return; }
+    setNote(''); setTxt(''); onChange([...on, t.charAt(0).toUpperCase() + t.slice(1).toLowerCase()]);
+  };
+  async function suggest() {
+    setBusy(true); setNote('');
+    try {
+      const r = await api.post('/api/sell/ai-tags', suggestFrom());
+      if (!r.ok) { setNote({ off: 'AI suggestions are not available right now.', busy: 'The AI is busy right now. Please add tags yourself.', unclear: 'Nothing clear to suggest from that description. Add more detail, or pick tags yourself.' }[r.reason] || 'No suggestions.'); return; }
+      let nf = fixed.length; let nc = custom.length; const next = [...on]; const added = [];
+      for (const t of r.tags) {
+        if (next.some((x) => x.toLowerCase() === t.toLowerCase())) continue;
+        if (GOOD_FOR.includes(t) ? nf < 4 : nc < 3) { next.push(t); added.push(t); if (GOOD_FOR.includes(t)) nf++; else nc++; }
+      }
+      onChange(next);
+      setNote(added.length ? `AI suggested: ${added.join(', ')}. Tap a tag to remove it if it is not right.` : 'Those suggestions are already added.');
+    } catch (e) { setNote(e.message); } finally { setBusy(false); }
+  }
+  return (
+    <div>
+      <div className="gf-row">
+        {GOOD_FOR.map((t) => <button type="button" key={t} className={'gf-chip' + (on.includes(t) ? ' on' : '')} aria-pressed={on.includes(t)} onClick={() => flip(t)}>{t}</button>)}
+        {custom.map((t) => <button type="button" key={t} className="gf-chip on" aria-label={`Remove ${t}`} onClick={() => flip(t)}>{t} ×</button>)}
+      </div>
+      <div className="gf-add">
+        <input className="input" value={txt} maxLength={20} placeholder="Add your own, e.g. wet surfaces" aria-label="Add your own Good for tag" onChange={(e) => setTxt(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+        <button type="button" onClick={add} disabled={txt.trim().length < 3}>Add</button>
+      </div>
+      {suggestFrom && aiSuggestOn() && <button type="button" className="gf-ai" disabled={busy} onClick={suggest}>{busy ? 'Reading your description...' : 'Suggest with AI from my description'}</button>}
+      {note && <p className="mini gf-note">{note}</p>}
+    </div>
+  );
 }
 export const AiTag = () => <span className="aitag" title="Suggested by AI from your photo. Please check it.">AI suggested</span>;
 

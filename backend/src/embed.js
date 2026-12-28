@@ -6,7 +6,7 @@ const vecs = new Map(); // auction id -> Float32Array
 let loaded = false; let busy = false; let lastRun = 0;
 const enc = (v) => Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString('base64');
 const dec = (s) => { const b = Buffer.from(s, 'base64'); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
-export const productText = (a) => [a.title, a.subtitle, a.category, a.color, a.keywords].filter(Boolean).join('. ').replace(/\s+/g, ' ').slice(0, 600);
+export const productText = (a) => [a.title, a.subtitle, a.category, a.color, a.keywords, a.good_for].filter(Boolean).join('. ').replace(/\s+/g, ' ').slice(0, 600);
 
 export async function vectors() {
   if (!loaded) {
@@ -25,7 +25,7 @@ export async function embedPending(limit = 40) {
   busy = true; lastRun = Date.now();
   try {
     await vectors();
-    const rows = await db.all("SELECT id, title, subtitle, category, color, keywords FROM auctions WHERE embedding IS NULL AND removed = 0 AND status = 'active' ORDER BY id DESC LIMIT ?", limit);
+    const rows = await db.all("SELECT id, title, subtitle, category, color, keywords, good_for FROM auctions WHERE embedding IS NULL AND removed = 0 AND status = 'active' ORDER BY id DESC LIMIT ?", limit);
     if (!rows.length) return 0;
     const out = await geminiEmbed(rows.map(productText), 'RETRIEVAL_DOCUMENT');
     if (!out) return 0;

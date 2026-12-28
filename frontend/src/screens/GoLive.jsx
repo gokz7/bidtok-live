@@ -129,7 +129,7 @@ export default function GoLive({ user, onCreated, toast }) {
       </div>
 
       <div><label className="label">Colour{aiKeys.includes('color') && <AiTag />}</label><input className="input" placeholder="e.g. Black/White" maxLength={30} value={f.color} onChange={set('color')} /></div>
-      <div><label className="label">Good for (optional)</label><GoodFor value={f.goodFor} onChange={(goodFor) => edit({ goodFor })} /></div>
+      <div><label className="label">Good for (optional)</label><GoodFor value={f.goodFor} onChange={(goodFor) => edit({ goodFor })} suggestFrom={() => ({ title: f.title, description: [f.subtitle, f.keywords].filter(Boolean).join('. '), category: f.category })} /></div>
       {fixed ? (
         <div className="row2">
           <div><label className="label">Price (₹)</label><input className="input" inputMode="numeric" value={f.price} onChange={set('price')} /></div>

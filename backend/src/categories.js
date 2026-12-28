@@ -15,8 +15,18 @@ export const COLORS = ['Black', 'White', 'Grey', 'Red', 'Blue', 'Green', 'Yellow
 
 // "Good for": who or what an item suits. Sellers tick up to four; Genie uses them to match a buyer's situation ("a gift for my grandpa").
 export const GOOD_FOR = ['Gift', 'Elderly', 'Kids', 'Beginners', 'Students', 'Travel', 'Home use', 'Professionals'];
+const VAGUE = new Set(['best', 'good', 'nice', 'great', 'quality', 'cheap', 'new', 'top', 'all', 'everyone', 'anyone', 'item', 'product', 'sale', 'offer', 'deal']);
+// Fixed tags (up to 4) plus the seller's own short tags (up to 3, letters and numbers only, no vague words).
 export const cleanGoodFor = (v) => {
   const list = Array.isArray(v) ? v : String(v || '').split(',');
-  return [...new Set(list.map((x) => String(x).trim()).filter((x) => GOOD_FOR.includes(x)))].slice(0, 4).join(',');
+  const fixed = []; const custom = []; const seen = new Set();
+  for (const raw of list) {
+    const t = String(raw).trim();
+    if (GOOD_FOR.includes(t)) { if (!fixed.includes(t) && fixed.length < 4) { fixed.push(t); seen.add(t.toLowerCase()); } continue; }
+    const c = t.replace(/[^\p{L}\p{N}\s-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 20).trim();
+    if (c.length < 3 || /^[\d\s-]+$/.test(c) || VAGUE.has(c.toLowerCase()) || seen.has(c.toLowerCase()) || custom.length >= 3) continue;
+    seen.add(c.toLowerCase()); custom.push(c.charAt(0).toUpperCase() + c.slice(1).toLowerCase());
+  }
+  return [...fixed, ...custom].join(',');
 };
-export const goodForList = (s) => (s ? String(s).split(',').filter((x) => GOOD_FOR.includes(x)) : []);
+export const goodForList = (s) => (s ? String(s).split(',').map((x) => x.trim()).filter(Boolean) : []);
