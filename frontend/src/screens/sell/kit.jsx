@@ -55,7 +55,7 @@ export function GoodFor({ value = [], onChange, suggestFrom }) {
   const [txt, setTxt] = useState(''); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
   const flip = (t) => { setNote(''); onChange(on.includes(t) ? on.filter((x) => x !== t) : fixed.length >= 4 ? on : [...on, t]); };
   const add = () => {
-    const t = txt.replace(/[^\p{L}\p{N}\s-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 20);
+    const t = txt.replace(/[^\p{L}\p{N}\s-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
     if (t.length < 3) { setNote('Type at least 3 letters.'); return; }
     if (custom.length >= 3) { setNote('You can add up to 3 of your own tags.'); return; }
     if (on.some((x) => x.toLowerCase() === t.toLowerCase())) { setTxt(''); return; }
@@ -82,7 +82,7 @@ export function GoodFor({ value = [], onChange, suggestFrom }) {
         {custom.map((t) => <button type="button" key={t} className="gf-chip on" aria-label={`Remove ${t}`} onClick={() => flip(t)}>{t} ×</button>)}
       </div>
       <div className="gf-add">
-        <input className="input" value={txt} maxLength={20} placeholder="Add your own, e.g. wet surfaces" aria-label="Add your own Good for tag" onChange={(e) => setTxt(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+        <input className="input" value={txt} maxLength={40} placeholder="Add your own, e.g. wet surfaces" aria-label="Add your own Good for tag" onChange={(e) => setTxt(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
         <button type="button" onClick={add} disabled={txt.trim().length < 3}>Add</button>
       </div>
       {suggestFrom && aiSuggestOn() && <button type="button" className="gf-ai" disabled={busy} onClick={suggest}>{busy ? 'Reading your description...' : 'Suggest with AI from my description'}</button>}

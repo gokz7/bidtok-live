@@ -165,6 +165,9 @@ r = await call('POST', '/api/sell/ai-tags', B, { title: 'Lightweight grip gloves
 r = await call('PUT', '/api/listings/999999/tags', S, { goodFor: ['Gift'] }); check('tags for a listing that is not yours or missing give 404', r.status === 404);
 r = await call('PUT', '/api/listings/' + did + '/tags', S, { goodFor: ['Kids', 'Rainy days'] }); check('a seller can retag a listing', r.data.ok && JSON.stringify(r.data.goodFor) === '["Kids","Rainy days"]', JSON.stringify(r.data));
 
+r = await gf({ title: 'Long tag trowel', goodFor: ['light weight best for elder people and more words', 'x'] });
+check('a typed tag can be a short phrase of up to 40 characters, cut at a whole word', r.data.auction.goodFor.length === 1 && r.data.auction.goodFor[0] === 'Light weight best for elder people and', JSON.stringify(r.data.auction.goodFor));
+
 // ---- typed sentence -> filters
 const parse = (text, t = B) => call('POST', '/api/genie/parse', t, { text });
 r = await parse('I need a black sneaker, low top style, under 2000rs, seller 4 star', null); check('parse needs a login', r.status === 401);
