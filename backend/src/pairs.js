@@ -40,9 +40,11 @@ export async function completeTheLook(srcIds, lots, limit = 8) {
       const score = Object.values(parts).reduce((a, b) => a + b, 0);
       if (!best || score > best.score) best = { score, parts, s };
     }
-    if (best.score < 2) continue; // not enough evidence: colour and price alone, or one shared saver, are not enough
+    // Real evidence is required: two or more people saved or bought both, or the same seller with a matching colour.
+    // Meaning, tags and price only help rank items that already have evidence; they never put an item on the strip by themselves.
     const p = best.parts;
-    const why = p.co > 0 ? 'Often saved or bought together' : p.cos >= 1.5 ? 'Similar style' : p.seller && p.color ? 'Same seller, matching colour' : p.color ? 'Matches the colour' : p.seller ? 'From the same seller' : p.tag ? 'Good for the same people' : 'Goes well with this';
+    if (!(p.co >= 3 || (p.seller && p.color))) continue;
+    const why = p.co >= 3 ? 'Often saved or bought together' : 'Same seller, matching colour';
     out.push({ ...toCard(c), why, score: best.score });
   }
   return out.sort((a, b) => b.score - a.score || a.id - b.id).slice(0, limit).map(({ score, ...x }) => x);

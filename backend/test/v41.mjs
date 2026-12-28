@@ -87,6 +87,7 @@ r = await call('GET', '/api/admin/c/risk?level=high&status=all', A); check('leve
 const shoe = await call('POST', '/api/auctions', S, { kind: 'fixed', emoji: '\u{1F45F}', condition: 'New', stock: 3, category: 'Sneakers', price: 1800, title: 'Black runner shoe', color: 'Black' });
 const bag = await mk(S, { title: 'Black canvas tote bag', price: 900, color: 'Black' });
 const stranger = await mk(S2, { title: 'Garden watering can', price: 40000, color: 'Pink' });
+const toolSet = await mk(S, { title: 'Lightweight hand tool set with pliers', price: 2500, color: 'Yellow' });
 const sameCat = await call('POST', '/api/auctions', S, { kind: 'fixed', emoji: '\u{1F45F}', condition: 'New', stock: 3, category: 'Sneakers', price: 1900, title: 'Black second shoe', color: 'Black' });
 await wait(1500);
 const pairs = (ids, t = B) => call('GET', '/api/genie/pairs?ids=' + ids.join(','), t);
@@ -96,6 +97,8 @@ r = await pairs([shoe.data.auction.id]);
 check('the same seller\'s matching-colour item in another category is suggested with a reason', r.data.items.some((x) => x.id === bag.data.auction.id && x.why.length > 5), JSON.stringify(r.data.items.map((x) => [x.title, x.why])));
 check('items from the same category are not suggested', !r.data.items.some((x) => x.id === sameCat.data.auction.id));
 check('an unrelated item with no evidence is not shown', !r.data.items.some((x) => x.id === stranger.data.auction.id));
+check('a same-seller item with a different colour and no shared savers is not suggested', !r.data.items.some((x) => x.id === toolSet.data.auction.id), JSON.stringify(r.data.items.map((x) => [x.title, x.why])));
+check('no suggestion is labelled "Similar style"', r.data.items.every((x) => !/similar style/i.test(x.why)));
 check('the item itself is never suggested', !r.data.items.some((x) => x.id === shoe.data.auction.id));
 // people who saved one also saved the other: one person is not enough, two are
 const B2 = await login('shopper2@demo.com'), B3 = await login('buyer1@demo.com');
