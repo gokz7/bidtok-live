@@ -31,7 +31,7 @@ import { razorpayEnabled, publicKeyId, createRazorpayOrder, verifySignature, ver
 const PORT = process.env.PORT || 4000;
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
 if (!process.env.JWT_SECRET) console.warn('[warn] JWT_SECRET not set, using an insecure dev default.');
-import { CATEGORIES, CONDITIONS, SUGGESTED_TAGS } from './categories.js';
+import { CATEGORIES, CONDITIONS, SUGGESTED_TAGS, cleanGoodFor, goodForList } from './categories.js';
 import { listProfiles, addProfile, saveListing, getListing, listListings, publishListing, deleteListing, listingProblems, saveShow, getShow, scheduleShow, cancelShow, listShows, showProblems, showConsole, startShow, startLot, endLotNow, endShow, showLiveInfo, removeOwnAuction } from './sell.js';
 import { isAdminEmail, adminOnly, stats as adminStats, users as adminUsers, adminShows, adminListings, adminOrders, removeAuction, takedownShow, setSuspended, clearAll } from './admin.js';
 import * as cx from './console.js'
@@ -123,7 +123,7 @@ function view(a) {
     minIncrement: a.min_increment, currentBid: a.current_bid, endsAt: a.ends_at, status: a.status,
     sellerId: a.seller_id, sellerName: a.seller_name, topBidder: a.top_bidder || null,
     topBidderId: a.highest_bidder_id || null, topPaddle: a.highest_bidder_id ? paddle(a.highest_bidder_id) : null,
-    kind: a.kind || 'auction', stock: a.stock ?? null, color: a.color || null,
+    kind: a.kind || 'auction', stock: a.stock ?? null, color: a.color || null, goodFor: goodForList(a.good_for),
     bidCount: a.bid_count, sellerRating: a.seller_rating ? Math.round(Number(a.seller_rating) * 10) / 10 : null, sellerReviews: Number(a.seller_reviews || 0), viewers: viewers(a.id), streaming: streaming.has(skey(a)), aiHost: !!a.ai_on, showId: a.show_id || null, suddenDeath: !!a.sudden_death, imageUrl: a.image_url || null, videoUrl: a.video_url || null,
   };
 }
@@ -441,7 +441,7 @@ app.post('/api/auctions', auth, rateLimit('lot', 20, 600_000, (r) => r.user.id),
       emoji: String(b.emoji || '\u{1F4E6}').slice(0, 8), category: b.category,
       condition: String(b.condition || '').slice(0, 30), size: String(b.size || '').slice(0, 20),
       price: int(b.price), stock: int(b.stock), imageUrl: cleanUrl(b.imageUrl), videoUrl: cleanUrl(b.videoUrl),
-      color: String(b.color || '').slice(0, 30), keywords: String(b.keywords || '').slice(0, 300),
+      goodFor: cleanGoodFor(b.goodFor) || null, color: String(b.color || '').slice(0, 30), keywords: String(b.keywords || '').slice(0, 300),
     };
     if (f.title.length < 3 || f.title.length > 80) throw new HttpError(400, 'Title must be 3-80 characters');
     if (!CATEGORIES.includes(f.category)) throw new HttpError(400, 'Pick a category');

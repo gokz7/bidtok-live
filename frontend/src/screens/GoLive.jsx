@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Video, Bot, Sparkles } from 'lucide-react';
 import { shrinkPhoto } from '../photoAI.js';
-import { AiTag } from './sell/kit.jsx';
+import { AiTag, AiSwitch, aiSuggestOn, GoodFor } from './sell/kit.jsx';
 import { api, uploadMedia, getConfig } from '../api.js';
 import { CATEGORIES, CAT_EMOJI } from '../ui.jsx';
 import CatIcon from '../CatIcon.jsx';
@@ -12,13 +12,14 @@ const DURATIONS = [['30s', 30], ['1 min', 60], ['5 min', 300], ['30 min', 1800]]
 
 export default function GoLive({ user, onCreated, toast }) {
   const [f, setF] = useState({
-    title: '', subtitle: '', emoji: '👟', category: 'Sneakers', condition: '', size: '', color: '',
+    goodFor: [], title: '', subtitle: '', emoji: '👟', category: 'Sneakers', condition: '', size: '', color: '',
     startPrice: '5000', buyNowPrice: '', minIncrement: '500', durationSec: 60, price: '1999', stock: '10',
   });
   const [kind, setKind] = useState('fixed'); // fixed = normal shop product, auction = timed bidding
   const fixed = kind === 'fixed';
   const [ai, setAi] = useState(false); // present this product with an AI host avatar (set up right after listing)
   const [photo, setPhoto] = useState(null);
+  const [aiOn, setAiOn] = useState(aiSuggestOn);
   const [video, setVideo] = useState(null);
   const [busy, setBusy] = useState('');
   const [canCam, setCanCam] = useState(false);
@@ -30,7 +31,7 @@ export default function GoLive({ user, onCreated, toast }) {
   const set = (k) => (e) => edit({ [k]: e.target.value });
   const asked = useRef(false);
   useEffect(() => { // the first photo: the AI suggests the item name, headline, category and condition (only for fields still empty)
-    if (!photo || asked.current || f.title.trim()) return;
+    if (!aiOn || !photo || asked.current || f.title.trim()) return;
     asked.current = true; setAiNote('The AI is looking at your photo to suggest details...');
     (async () => {
       try {
@@ -94,6 +95,7 @@ export default function GoLive({ user, onCreated, toast }) {
 
       <label className="label">Product photo (optional)</label>
       <MediaPicker file={photo} onChange={setPhoto} accept="image/*" label="Add photo" />
+      <AiSwitch on={aiOn} onChange={(v) => { setAiOn(v); if (!v) setAiNote(''); }} />
       {aiNote && <p className="mini" style={{ margin: '6px 0 0' }}><Sparkles size={13} style={{ verticalAlign: -2 }} /> {aiNote}</p>}
       <label className="label">Product video (optional, plays in the live room)</label>
       <MediaPicker file={video} onChange={setVideo} accept="video/mp4,video/webm,video/quicktime" label="Add video" video />
@@ -127,6 +129,7 @@ export default function GoLive({ user, onCreated, toast }) {
       </div>
 
       <div><label className="label">Colour{aiKeys.includes('color') && <AiTag />}</label><input className="input" placeholder="e.g. Black/White" maxLength={30} value={f.color} onChange={set('color')} /></div>
+      <div><label className="label">Good for (optional)</label><GoodFor value={f.goodFor} onChange={(goodFor) => edit({ goodFor })} /></div>
       {fixed ? (
         <div className="row2">
           <div><label className="label">Price (₹)</label><input className="input" inputMode="numeric" value={f.price} onChange={set('price')} /></div>

@@ -12,3 +12,11 @@ export const SUGGESTED_TAGS = ['Vintage', 'Graded', 'Sealed', 'Limited Edition',
 
 // Colour words used by the photo AI and the Genie search filter.
 export const COLORS = ['Black', 'White', 'Grey', 'Red', 'Blue', 'Green', 'Yellow', 'Orange', 'Pink', 'Purple', 'Brown', 'Beige', 'Gold', 'Silver', 'Multicolor'];
+
+// "Good for": who or what an item suits. Sellers tick up to four; Genie uses them to match a buyer's situation ("a gift for my grandpa").
+export const GOOD_FOR = ['Gift', 'Elderly', 'Kids', 'Beginners', 'Students', 'Travel', 'Home use', 'Professionals'];
+export const cleanGoodFor = (v) => {
+  const list = Array.isArray(v) ? v : String(v || '').split(',');
+  return [...new Set(list.map((x) => String(x).trim()).filter((x) => GOOD_FOR.includes(x)))].slice(0, 4).join(',');
+};
+export const goodForList = (s) => (s ? String(s).split(',').filter((x) => GOOD_FOR.includes(x)) : []);

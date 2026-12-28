@@ -9,7 +9,8 @@ const PRICES = [['Under ₹500', 0, 500], ['₹500 to ₹2,000', 500, 2000], ['�
 const RATINGS = [[0, 'Any'], [3, '3★ & up'], [4, '4★ & up'], [4.5, '4.5★ & up']];
 const CONDS = ['New', 'Like New', 'Used - Good', 'Used - Fair'];
 const SWATCH = { Black: '#111', White: '#fff', Grey: '#9a9aa2', Red: '#e0242f', Blue: '#2563eb', Green: '#16a34a', Yellow: '#facc15', Orange: '#f97316', Pink: '#ec4899', Purple: '#8b5cf6', Brown: '#7c4a21', Beige: '#e0cfae', Gold: '#d4a017', Silver: '#c0c4cc', Multicolor: 'conic-gradient(#e0242f,#facc15,#16a34a,#2563eb,#8b5cf6,#e0242f)' };
-const EMPTY = { category: '', kind: 'any', min: '', max: '', rating: 0, condition: '', color: '', q: '', soft: 0, sem: '' };
+const EMPTY = { category: '', kind: 'any', min: '', max: '', rating: 0, condition: '', color: '', q: '', soft: 0, sem: '', for: '', hint: '' };
+const FOR = ['Gift', 'Elderly', 'Kids', 'Beginners', 'Students', 'Travel', 'Home use', 'Professionals'];
 
 // Written help for the questions people ask most. Plain text on purpose: no AI, so the answers are always the same and correct.
 const FAQ = [
@@ -93,7 +94,7 @@ export default function Genie({ onBack, onOpen, toast }) {
   const set = (patch) => { setF((x) => ({ ...x, ...patch })); setNote(''); setBot(null); };
   const reset = () => { setF(EMPTY); setText(''); setNote(''); setHelp(null); setBot(null); };
   const toForm = (g) => ({ ...EMPTY, ...g, min: g.min || '', max: g.max || '', rating: g.rating || 0 });
-  const hasF = (g) => !!(g.category || (g.kind && g.kind !== 'any') || g.min || g.max || g.rating || g.condition || g.color || g.q);
+  const hasF = (g) => !!(g.for || g.category || (g.kind && g.kind !== 'any') || g.min || g.max || g.rating || g.condition || g.color || g.q);
   const sendF = (g) => ({ ...g, min: Number(g.min) || 0, max: Number(g.max) || 0 });
   // one round trip: the server works out what changed and writes the reply from the real counts
   async function chat(msg, filters) {
@@ -242,6 +243,10 @@ export default function Genie({ onBack, onOpen, toast }) {
 
       <div className="gn-sec">Condition</div>
       <div className="gn-chips"><Chip on={!f.condition} onClick={() => set({ condition: '' })}>Any</Chip>{CONDS.map((c) => <Chip key={c} on={f.condition === c} onClick={() => set({ condition: f.condition === c ? '' : c })}>{c}</Chip>)}</div>
+
+      <div className="gn-sec">Good for</div>
+      <div className="gn-chips"><Chip on={!f.for} onClick={() => set({ for: '', hint: '' })}>Anyone</Chip>{FOR.map((c) => <Chip key={c} on={f.for === c} onClick={() => set({ for: f.for === c ? '' : c })}>{c}</Chip>)}</div>
+      {f.hint && <div className="gn-sem">Looking for: {f.hint}<button type="button" aria-label="Remove suggested words" onClick={() => set({ hint: '' })}>×</button></div>}
 
       {colors.length > 0 && (
         <>

@@ -1191,3 +1191,12 @@ input[type='date'].input { color-scheme: dark; }
 .gn-qr button:disabled{opacity:.5}
 .gn-sem{display:inline-flex;align-items:center;gap:6px;margin:0 16px 10px;padding:4px 6px 4px 10px;border-radius:999px;background:#f2eefc;color:#4b2fa0;font-size:12.5px}
 .gn-sem button{border:0;background:transparent;color:inherit;font-size:16px;line-height:1;padding:0 4px}
+
+.ai-sw{display:flex;align-items:flex-start;gap:10px;margin:10px 0 4px;padding:10px 12px;border-radius:12px;background:#fdf1f6;border:1px solid #f3d5e2;cursor:pointer}
+.ai-sw input{margin-top:3px;width:18px;height:18px;accent-color:#e0245e}
+.ai-sw b{display:block;font-size:14px;color:#222}
+.ai-sw em{display:block;font-style:normal;font-size:12.5px;color:#7a6470;margin-top:2px}
+
+.gf-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.gf-chip{border:1px solid #e3cdd6;background:#fff;color:#333;border-radius:999px;padding:6px 12px;font-size:13px}
+.gf-chip.on{background:#e0245e;border-color:#e0245e;color:#fff;font-weight:700}

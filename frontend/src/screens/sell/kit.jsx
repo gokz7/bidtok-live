@@ -35,6 +35,25 @@ export function Wizard({ title, steps, step, onStep, onClose, onBack, children, 
 }
 
 // small tag shown next to a field the AI filled in; it goes away when the seller edits the field
+// The seller's choice to use AI photo suggestions. Remembered on this device; on by default.
+const AI_KEY = 'bt_ai_suggest';
+export const aiSuggestOn = () => { try { return localStorage.getItem(AI_KEY) !== 'off'; } catch { return true; } };
+export function AiSwitch({ on, onChange }) {
+  const flip = () => { const v = !on; try { localStorage.setItem(AI_KEY, v ? 'on' : 'off'); } catch { /* private mode */ } onChange(v); };
+  return (
+    <label className="ai-sw">
+      <input type="checkbox" checked={on} onChange={flip} />
+      <span><b>AI suggestions {on ? 'on' : 'off'}</b><em>{on ? 'Your first photo is shared with Google to suggest the details.' : 'Nothing is sent. Fill in the details yourself.'}</em></span>
+    </label>
+  );
+}
+// "Good for": who an item suits. Up to four; buyers searching for a gift or for someone in particular find these first.
+export const GOOD_FOR = ['Gift', 'Elderly', 'Kids', 'Beginners', 'Students', 'Travel', 'Home use', 'Professionals'];
+export function GoodFor({ value = [], onChange }) {
+  const on = Array.isArray(value) ? value : [];
+  const flip = (t) => onChange(on.includes(t) ? on.filter((x) => x !== t) : on.length >= 4 ? on : [...on, t]);
+  return <div className="gf-row">{GOOD_FOR.map((t) => <button type="button" key={t} className={'gf-chip' + (on.includes(t) ? ' on' : '')} aria-pressed={on.includes(t)} onClick={() => flip(t)}>{t}</button>)}</div>;
+}
 export const AiTag = () => <span className="aitag" title="Suggested by AI from your photo. Please check it.">AI suggested</span>;
 
 export function Field({ label, hint, right, children, error, ai }) {

@@ -3,7 +3,7 @@ import { Gavel, ShoppingBag, Gift, Plus, Sparkles } from 'lucide-react';
 import { shrinkPhoto } from '../../photoAI.js';
 import { api, mediaUrl } from '../../api.js';
 import { Sheet, money } from '../../ui.jsx';
-import { Wizard, Field, Choice, AiTag, Toggle, Seg, Money, MediaPicker, SummaryRow, Problems, isVideo } from './kit.jsx';
+import { Wizard, Field, Choice, AiTag, AiSwitch, GoodFor, aiSuggestOn, Toggle, Seg, Money, MediaPicker, SummaryRow, Problems, isVideo } from './kit.jsx';
 
 const STEPS = ['Media', 'Details', 'Pricing', 'Shipping', 'Review'];
 const secLabel = (s) => (s < 60 || s === 90 ? `${s} seconds` : s === 60 ? '1 minute' : `${s / 60} minutes`);
@@ -11,7 +11,7 @@ const TIME_LIMITS = [10, 15, 20, 30, 45, 60, 90, 120].map((s) => ({ value: s, la
 const FORMATS = { auction: 'Auction', buy_now: 'Buy It Now', giveaway: 'Giveaway' };
 const HAZMAT = [['none', 'No hazardous materials'], ['battery', 'Contains a battery'], ['liquid', 'Contains liquid'], ['aerosol', 'Aerosol or pressurised'], ['other', 'Other hazardous material']].map(([value, label]) => ({ value, label }));
 
-const BLANK = { title: '', description: '', category: '', condition: '', brand: '', model: '', sku: '', size: '', color: '', quantity: 1, cost: null, format: 'auction', price: null, buyNowPrice: null, timeLimit: 30, suddenDeath: false, sequential: true, shippingId: null, hazmat: 'none', media: [] };
+const BLANK = { goodFor: [], title: '', description: '', category: '', condition: '', brand: '', model: '', sku: '', size: '', color: '', quantity: 1, cost: null, format: 'auction', price: null, buyNowPrice: null, timeLimit: 30, suddenDeath: false, sequential: true, shippingId: null, hazmat: 'none', media: [] };
 
 // Same rules as the server, so the Review step can say exactly what is missing before you press Publish.
 function problems(f) {
@@ -44,6 +44,7 @@ export default function ListingWizard({ id, onClose, onDone, toast }) {
   const set = (patch, fromAi) => { setF((x) => ({ ...x, ...patch })); setDirty(true); if (!fromAi) setAiKeys((k) => k.filter((x) => !(x in patch))); };
   // AI suggestions from the photo: fills only EMPTY fields, tags them "AI suggested", and can be cleared in one tap.
   const [ai, setAi] = useState(null); // { state: 'loading' | 'note', note }
+  const [aiOn, setAiOn] = useState(aiSuggestOn);
   const asked = useRef(false);
   const fRef = useRef(f); fRef.current = f; // the AI answer can arrive after the seller has started typing: only still-empty fields are filled
   async function suggest(blob) {
@@ -61,7 +62,7 @@ export default function ListingWizard({ id, onClose, onDone, toast }) {
       setAi(!r.condition && !fRef.current.condition ? { state: 'note', note: 'The condition cannot be judged from a photo, so please choose it yourself.' } : null);
     } catch { setAi(null); } // never block the seller: if anything fails they just fill in the form
   }
-  const onPhoto = (file) => { if (asked.current || f.title || f.description || f.category) return; asked.current = true; suggest(file); };
+  const onPhoto = (file) => { if (!aiOn || asked.current || f.title || f.description || f.category) return; asked.current = true; suggest(file); };
   async function suggestFromSaved() { // for a draft you come back to, or after changing the photo
     try { const blob = await (await fetch(mediaUrl(f.media[0]))).blob(); await suggest(blob); } catch { setAi({ state: 'note', note: 'I could not read that photo. Please fill in the details yourself.' }); }
   }
@@ -116,8 +117,8 @@ export default function ListingWizard({ id, onClose, onDone, toast }) {
               <h1 className="wz-h">Add photos and video</h1>
               <p className="wz-p">The first one is the main image buyers see. Add up to 10, then reorder with the arrows or tap the star to make one main.</p>
               <MediaPicker media={f.media} onChange={(media) => set({ media })} toast={toast} onPhoto={onPhoto} />
-              {aiNote}
-              <p className="mini" style={{ marginTop: 6 }}>When you add a photo, the AI suggests a category, title, description and condition. The photo is shared with Google for this.</p>
+              {aiOn && aiNote}
+              <AiSwitch on={aiOn} onChange={(v) => { setAiOn(v); if (!v) setAiNote(''); }} />
             </>
           )}
           {step === 1 && (
@@ -136,6 +137,7 @@ export default function ListingWizard({ id, onClose, onDone, toast }) {
                 <Field label="Size"><input className="input" maxLength={20} value={f.size} onChange={(e) => set({ size: e.target.value })} placeholder="e.g. UK 9" /></Field>
                 <Field label="Colour" ai={aiKeys.includes('color')}><input className="input" maxLength={30} value={f.color} onChange={(e) => set({ color: e.target.value })} placeholder="e.g. Red/Black" /></Field>
               </div>
+              <Field label="Good for" hint="Optional. Pick up to 4. Buyers looking for a gift, or for someone in particular, find these first."><GoodFor value={f.goodFor} onChange={(goodFor) => set({ goodFor })} /></Field>
               <Field label="SKU" hint="Your own product code. Only you see it."><input className="input" maxLength={40} value={f.sku} onChange={(e) => set({ sku: e.target.value })} placeholder="Optional" /></Field>
             </>
           )}

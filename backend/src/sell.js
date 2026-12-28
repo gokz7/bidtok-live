@@ -1,7 +1,7 @@
 // Seller side: shipping profiles, listings (inventory with drafts) and scheduled shows.
 import { db, tx } from './db.js';
 import { HttpError, createAuction, MAX_STOCK } from './auctions.js';
-import { CATEGORIES, CONDITIONS } from './categories.js';
+import { CATEGORIES, CONDITIONS, cleanGoodFor, goodForList } from './categories.js';
 
 const MAX_LISTINGS = 500, MAX_SHOWS = 100, MAX_ITEMS = 50, MAX_MEDIA = 10, MAX_PROFILES = 20;
 const TIME_LIMITS = [10, 15, 20, 30, 45, 60, 90, 120];
@@ -41,7 +41,7 @@ const ownProfile = async (userId, id) => {
 // ---------- listings ----------
 const listingView = (r, shows = 0) => ({
   id: r.id, status: r.status, title: r.title, description: r.description, category: r.category, subcategory: r.subcategory,
-  condition: r.item_condition, brand: r.brand, model: r.model, sku: r.sku, size: r.size, color: r.color,
+  condition: r.item_condition, brand: r.brand, model: r.model, sku: r.sku, size: r.size, color: r.color, goodFor: goodForList(r.good_for),
   quantity: r.quantity, cost: r.cost, format: r.format, price: r.price, buyNowPrice: r.buy_now_price, timeLimit: r.time_limit,
   suddenDeath: !!r.sudden_death, prebids: !!r.prebids, sequential: !!r.sequential, shippingId: r.shipping_id, hazmat: r.hazmat,
   media: json(r.media, []), auctionId: r.auction_id, shows, updatedAt: Number(r.updated_at),
@@ -96,11 +96,13 @@ export async function saveListing(userId, id, b, cleanMedia) {
     if (cur.status === 'published') throw new HttpError(409, 'Published listings can’t be edited here yet. Delete it and list it again.');
     await db.run(`UPDATE listings SET title=?, description=?, category=?, subcategory=?, item_condition=?, brand=?, model=?, sku=?, size=?, color=?, quantity=?, cost=?, format=?, price=?,
       buy_now_price=?, time_limit=?, sudden_death=?, prebids=?, sequential=?, shipping_id=?, hazmat=?, media=?, updated_at=? WHERE id=?`, ...vals, id);
+    await db.run('UPDATE listings SET good_for=? WHERE id=?', cleanGoodFor(b.goodFor) || null, id);
     return getListing(userId, id);
   }
   if (Number((await db.get('SELECT COUNT(*) AS n FROM listings WHERE user_id = ?', userId)).n) >= MAX_LISTINGS) throw new HttpError(409, `You can keep up to ${MAX_LISTINGS} listings`);
   const nid = await db.insert(`INSERT INTO listings (user_id, status, title, description, category, subcategory, item_condition, brand, model, sku, size, color, quantity, cost, format, price,
     buy_now_price, time_limit, sudden_death, prebids, sequential, shipping_id, hazmat, media, updated_at, created_at) VALUES (?, 'draft', ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, userId, ...vals, Date.now());
+  await db.run('UPDATE listings SET good_for=? WHERE id=?', cleanGoodFor(b.goodFor) || null, nid);
   return getListing(userId, nid);
 }
 
@@ -132,7 +134,7 @@ export async function publishListing(userId, id, imageOf) {
     auctionId = await createAuction(userId, {
       kind: 'fixed', title: cur.title, subtitle: String(cur.description || '').replace(/\s+/g, ' ').trim().slice(0, 80), emoji: EMOJI[cur.category] || '\u{1F4E6}', category: CATEGORIES.includes(cur.category) ? cur.category : 'Collectibles',
       condition: cur.condition, size: cur.size || '', price: cur.price, stock: cur.quantity, imageUrl: img ?? null, videoUrl: vid ?? null,
-      color: cur.color || null, keywords: [cur.brand, cur.model, cur.description].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 300),
+      goodFor: cleanGoodFor(cur.goodFor) || null, color: cur.color || null, keywords: [cur.brand, cur.model, cur.description].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 300),
     });
   }
   await db.run("UPDATE listings SET status = 'published', auction_id = ?, updated_at = ? WHERE id = ?", auctionId, Date.now(), id);

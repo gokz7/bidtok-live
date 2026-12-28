@@ -58,6 +58,7 @@ http.createServer((req, res) => {
       if (msg.includes('mockfail')) { res.writeHead(500); res.end('oops'); return; }
       let out = { category: '', kind: 'any', minPrice: 0, maxPrice: 0, minRating: 0, condition: '', color: '', words: '' };
       if (/sneaker/i.test(msg)) out = { ...out, category: 'Sneakers', color: /black/i.test(msg) ? 'Black' : '', words: /low top/i.test(msg) ? 'low top' : '', maxPrice: /2000/.test(msg) ? 2000 : 0, minRating: /4\s*star/i.test(msg) ? 4 : 0, kind: /live auction/i.test(msg) ? 'auction' : 'any' };
+      if (/grandpa/i.test(msg)) out = { ...out, category: 'Home & Garden', goodFor: 'Elderly', hint: 'lightweight easy grip simple' };
       if (msg.includes('halluc')) out = { ...out, maxPrice: 777777 };
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] })); return;

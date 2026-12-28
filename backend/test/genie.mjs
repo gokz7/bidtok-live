@@ -129,6 +129,27 @@ r = await chat('monsoon jacket please', {}); check('a typed sentence carries its
 r = await call('POST', '/api/genie/alerts', B, { filters: { sem: 'monsoon', soft: 1, q: 'jacket' } }); check('a meaning or photo search alone cannot become an alert', r.status === 400);
 r = await call('POST', '/api/genie/alerts', B, { filters: { category: 'Fashion', sem: 'monsoon', q: 'jacket', soft: 1 } }); check('an alert keeps only the real filters', r.status === 200 && r.data.name === 'Fashion', JSON.stringify(r.data));
 
+
+// ---------- Good for tags + situations ("a tool for my grandpa")
+const gf = (b) => mk({ category: 'Home & Garden', price: 900, ...b });
+r = await gf({ title: 'Garden trowel steel', subtitle: 'Heavy steel trowel', goodFor: ['Professionals'] });
+const heavyId = r.data.auction.id;
+r = await gf({ title: 'Garden trowel light', subtitle: 'Easy grip trowel', goodFor: ['Elderly', 'Gift', 'Nonsense'], keywords: 'lightweight easy grip' });
+check('seller can tag who an item is good for (unknown tags dropped)', r.status === 200 && JSON.stringify(r.data.auction.goodFor) === '["Elderly","Gift"]', JSON.stringify(r.data.auction.goodFor));
+const lightId = r.data.auction.id;
+r = await q({ category: 'Home & Garden', for: 'Elderly' }); check('"good for" ranks tagged items first and hides nothing', r.data.results[0].id === lightId && r.data.results.some((x) => x.id === heavyId), JSON.stringify(r.data.results.slice(0, 2).map((x) => x.title)));
+r = await q({ category: 'Home & Garden', hint: 'lightweight easy grip' }); check('situation words rank matching items first', r.data.results[0].id === lightId);
+r = await call('POST', '/api/genie/parse', B, { text: 'a tool for my grandpa' }); check('the AI turns "for my grandpa" into Elderly plus practical words', r.data.filters.for === 'Elderly' && /lightweight/.test(r.data.filters.hint), JSON.stringify(r.data.filters));
+r = await call('POST', '/api/genie/parse', B, { text: 'a gift for kids mockfail' }); check('without the AI the basic reader still spots who it is for', r.data.by === 'basic' && r.data.filters.for === 'Kids', JSON.stringify(r.data.filters));
+r = await chat('something for my grandpa'); check('chat keeps the situation', r.data.filters.for === 'Elderly' && r.data.filters.hint.length > 3 && r.data.count >= 2, JSON.stringify(r.data.filters));
+r = await call('POST', '/api/genie/alerts', B, { filters: { category: 'Home & Garden', for: 'Elderly', hint: 'light' } }); check('an alert drops the ranking-only fields', r.status === 200 && r.data.name === 'Home & Garden', JSON.stringify(r.data));
+
+r = await call('POST', '/api/listings', S, { title: 'Draft with tags', category: 'Home & Garden', goodFor: ['Kids', 'Travel', 'Bogus'] });
+check('a draft listing keeps its Good for tags', r.status === 200 && JSON.stringify(r.data.goodFor) === '["Kids","Travel"]', JSON.stringify(r.data).slice(0, 200));
+const did = r.data.id;
+r = await call('PUT', '/api/listings/' + did, S, { title: 'Draft with tags', category: 'Home & Garden', goodFor: ['Gift'] });
+check('and can change them', JSON.stringify(r.data.goodFor) === '["Gift"]', JSON.stringify(r.data.goodFor));
+
 // ---- typed sentence -> filters
 const parse = (text, t = B) => call('POST', '/api/genie/parse', t, { text });
 r = await parse('I need a black sneaker, low top style, under 2000rs, seller 4 star', null); check('parse needs a login', r.status === 401);

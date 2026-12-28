@@ -102,10 +102,10 @@ async function createAuctionRow(sellerId, f) {
   if (f.kind === 'fixed') {
     return db.insert(
       `INSERT INTO auctions (seller_id, title, subtitle, emoji, category, item_condition, size,
-         start_price, buy_now_price, min_increment, current_bid, ends_at, status, created_at, image_url, video_url, kind, stock, color, keywords)
-       VALUES (?,?,?,?,?,?,?,?,?,1,?,?, 'active', ?, ?, ?, 'fixed', ?, ?, ?)`,
+         start_price, buy_now_price, min_increment, current_bid, ends_at, status, created_at, image_url, video_url, kind, stock, color, keywords, good_for)
+       VALUES (?,?,?,?,?,?,?,?,?,1,?,?, 'active', ?, ?, ?, 'fixed', ?, ?, ?, ?)`,
       sellerId, f.title, f.subtitle ?? null, f.emoji, f.category, f.condition ?? null, f.size ?? null,
-      f.price, f.price, f.price, FAR, now, f.imageUrl ?? null, f.videoUrl ?? null, f.stock, f.color || null, f.keywords || null
+      f.price, f.price, f.price, FAR, now, f.imageUrl ?? null, f.videoUrl ?? null, f.stock, f.color || null, f.keywords || null, f.goodFor || null
     );
   }
   return db.insert(
