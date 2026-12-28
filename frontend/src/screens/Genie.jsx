@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Sparkles, Star, ChevronDown, ChevronUp, RotateCcw, X, Camera, Bell, Trash2 } from 'lucide-react';
 import { shrinkPhoto } from '../photoAI.js';
 import { api, mediaUrl } from '../api.js';
-import { money } from '../ui.jsx';
+import { money, GenieIcon } from '../ui.jsx';
 
 const KINDS = [['any', 'Any'], ['fixed', 'Buy now'], ['auction', 'Auction'], ['live', 'Live now']];
 const PRICES = [['Under ₹500', 0, 500], ['₹500 to ₹2,000', 500, 2000], ['₹2,000 to ₹5,000', 2000, 5000], ['₹5,000 and above', 5000, 0]];
@@ -182,7 +182,7 @@ export default function Genie({ onBack, onOpen, toast }) {
 
   return (
     <div className="gn">
-      <div className="ac-head"><button className="back" onClick={onBack} aria-label="Back"><ArrowLeft size={22} /></button><h1><Sparkles size={20} style={{ verticalAlign: -3, color: '#e0245e' }} /> Genie</h1><button className="gn-link" onClick={reset}><RotateCcw size={14} /> Reset</button></div>
+      <div className="ac-head"><button className="back" onClick={onBack} aria-label="Back"><ArrowLeft size={22} /></button><h1><span style={{ verticalAlign: -6, marginRight: 6, display: 'inline-flex' }}><GenieIcon size={28} /></span>Genie</h1><button className="gn-link" onClick={reset}><RotateCcw size={14} /> Reset</button></div>
       <p className="muted" style={{ margin: '0 16px 10px', fontSize: 14 }}>Tell me what you want. Tap the options, or type it and I will fill them in.</p>
 
       <form className="gn-ask" onSubmit={ask}>

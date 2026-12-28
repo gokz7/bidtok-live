@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Search, X, Flame, SlidersHorizontal, PackageSearch, Bell, MessageSquareText, ShoppingCart, Sparkles } from 'lucide-react';
+import { Search, X, Flame, SlidersHorizontal, PackageSearch, Bell, MessageSquareText, ShoppingCart } from 'lucide-react';
 import { api, getSocket, mediaUrl } from '../api.js';
-import { useNow, CATEGORIES, CatImg, Sheet, Empty, money, clock, Avatar } from '../ui.jsx';
+import { useNow, CATEGORIES, CatImg, Sheet, Empty, money, clock, Avatar, GenieIcon } from '../ui.jsx';
 import { CardSkeletons } from '../Card.jsx';
 import { PostViewer } from '../PostGrid.jsx';
 import { AvatarFace, AVATARS } from '../AiHost.jsx';
@@ -105,7 +105,7 @@ export default function Discover({ onOpen, onNav, toast, cat0 = 'All', q0 = '' }
           <input placeholder="Search ShopOn" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" aria-label="Search products" />
           {q && <button type="button" className="clear" onClick={() => setQ('')} aria-label="Clear search"><X size={18} /></button>}
         </form>
-        <button className="hm-ic gn-btn" onClick={() => onNav('genie')} aria-label="Genie"><Sparkles size={24} /></button>
+        <button className="hm-ic gn-btn" onClick={() => onNav('genie')} aria-label="Genie"><GenieIcon size={30} /></button>
         <button className="hm-ic" onClick={() => onNav('inbox', { start: 'messages' })} aria-label="Messages"><MessageSquareText size={26} /></button>
         <button className="hm-ic" onClick={() => onNav('inbox')} aria-label="Notifications"><Bell size={26} /></button>
         <button className="hm-gift" onClick={() => onNav('cart')} aria-label="Cart"><ShoppingCart size={22} /></button>

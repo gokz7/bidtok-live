@@ -151,3 +151,25 @@ export function Logo({ size = 40, className = '' }) {
     </svg>
   );
 }
+
+// Genie: our own magic-lamp badge. "pink" = white lamp on a pink disc; "light" = pink lamp on a white disc (for pink backgrounds).
+export function GenieIcon({ size = 28, variant = 'pink' }) {
+  const bg = variant === 'light' ? '#ffffff' : '#e0245e';
+  const fg = variant === 'light' ? '#e0245e' : '#ffffff';
+  const spark = variant === 'light' ? '#f0a020' : '#ffd37a';
+  return (
+    <svg className="genie-ic" width={size} height={size} viewBox="0 0 124 124" aria-hidden="true" focusable="false">
+      <circle cx="62" cy="62" r="62" fill={bg} />
+      <g transform="translate(8,38) scale(0.76)">
+        <path d="M40 84 L70 84 L76 94 L34 94 Z" fill={fg} />
+        <path d="M14 46 L96 46 C96 66 80 82 55 82 C30 82 14 66 14 46 Z" fill={fg} />
+        <path d="M92 50 C112 52 118 38 124 26 L129 29 C127 48 112 64 92 62 Z" fill={fg} />
+        <path d="M16 52 C0 50 -2 70 20 68" fill="none" stroke={fg} strokeWidth="7" strokeLinecap="round" />
+        <path d="M30 46 C30 32 80 32 80 46 Z" fill={fg} />
+        <circle cx="55" cy="23" r="4.5" fill={fg} />
+        <path d="M126 24 C138 12 116 6 126 -4" fill="none" stroke={spark} strokeWidth="6" strokeLinecap="round" />
+        <path d="M126 -28 L128.6 -21 L135 -18.5 L128.6 -16 L126 -9 L123.4 -16 L117 -18.5 L123.4 -21 Z" fill={spark} />
+      </g>
+    </svg>
+  );
+}

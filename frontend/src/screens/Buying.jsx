@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ShoppingCart, Gavel, Heart, Package, Users, Sparkles } from 'lucide-react';
+import { ShoppingCart, Gavel, Heart, Package, Users } from 'lucide-react';
 import { api, mediaUrl } from '../api.js';
-import { money } from '../ui.jsx';
+import { money, GenieIcon } from '../ui.jsx';
 import { useShop } from '../store.jsx';
 
 function Thumb({ url, emoji }) { return <span className="ac-th">{url ? <img src={mediaUrl(url)} alt="" /> : emoji}</span>; }
@@ -40,7 +40,7 @@ export default function Buying({ onGenie, onGo, onCart, onOpen, onSeller, onBrow
     <>
       <div className="ac-head"><h1>Buying</h1><button className="hm-gift" onClick={onCart} aria-label="Cart"><ShoppingCart size={18} /></button></div>
 
-      <button className="gn-promo" onClick={onGenie}><Sparkles size={20} /><span className="grow"><b>Not sure what to buy? Ask Genie</b><em>Pick a category, price and more. I find it for you.</em></span></button>
+      <button className="gn-promo" onClick={onGenie}><GenieIcon size={34} variant="light" /><span className="grow"><b>Not sure what to buy? Ask Genie</b><em>Pick a category, price and more. I find it for you.</em></span></button>
 
       {outbid > 0 && (
         <button className="buy-alert" onClick={() => onGo('bids')}>
