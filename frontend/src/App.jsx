@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { reveal } from './reveal.js';
 import { Home, Search, PlusCircle, MessageSquareHeart, CircleUserRound, ShoppingBag } from 'lucide-react';
 import { api, getToken, setToken, connectSocket, disconnectSocket } from './api.js';
 import { ShopProvider, useShop } from './store.jsx';
@@ -50,6 +51,8 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
   const [tab, setTab] = useState('discover');
   const [stack, setStack] = useState([]); // overlay pages, last = on top: {name, ...props}
   const page = stack[stack.length - 1] || null;
+  const pageKey = page ? `${page.name}:${page.id ?? ''}` : '';
+  useLayoutEffect(() => { reveal(document.querySelector('.app')); }, [tab, pageKey]); // sections come in one by one when a screen opens
   const [roomId, setRoomId] = useState(() => takeLotParam());
   const [autoStream, setAutoStream] = useState(false);
   const [autoAi, setAutoAi] = useState(false); // just listed with "Present with an AI host": open its setup in the room
