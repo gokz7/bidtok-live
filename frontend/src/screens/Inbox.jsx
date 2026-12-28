@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Search, Bell, Gavel, Package, Trophy, Truck, UserPlus, MessageCircle, Star, CreditCard, PackageX, ShoppingBag, Inbox as Tray, ChevronLeft } from 'lucide-react';
+import { Search, Bell, Gavel, Package, Trophy, Truck, UserPlus, MessageCircle, Star, CreditCard, PackageX, ShoppingBag, Inbox as Tray, ChevronLeft, Sparkles } from 'lucide-react';
 import { api, getSocket } from '../api.js';
 import { ago, Avatar, Sheet } from '../ui.jsx';
 import { useShop } from '../store.jsx';
 
 const KIND = {
   won: [Trophy, 'red'], sold: [Package, 'green'], paid: [CreditCard, 'green'], shipped: [Truck, ''], delivered: [Package, 'green'],
-  review: [Star, ''], outbid: [Gavel, 'red'], comment: [MessageCircle, ''], follow: [UserPlus, ''], soldout: [PackageX, 'red'],
+  review: [Star, ''], outbid: [Gavel, 'red'], comment: [MessageCircle, ''], follow: [UserPlus, ''], soldout: [PackageX, 'red'], alert: [Sparkles, 'red'],
 };
 const ACCOUNT = new Set(['follow', 'comment']);
 

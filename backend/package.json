@@ -29,7 +29,8 @@
     "test:aihost": "node test/aihost.mjs",
     "test:aipost": "node test/aipost.mjs",
     "test:askme": "node test/askme.mjs",
-    "test:suggest": "node test/suggest.mjs"
+    "test:suggest": "node test/suggest.mjs",
+    "test:genie": "node test/genie.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

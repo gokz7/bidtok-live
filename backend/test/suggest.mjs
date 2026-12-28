@@ -16,6 +16,7 @@ let r;
 r = await sug(PNG, '', null); check('needs a login', r.status === 401, r.status);
 r = await sug(PNG, '');
 check('PNG photo gives all four suggestions', r.status === 200 && r.data.ok && r.data.category === 'Sneakers' && r.data.condition === 'Like New' && r.data.title && r.data.description, JSON.stringify(r.data));
+check('the photo suggestion includes the colours', r.data.color === 'White/Blue', JSON.stringify(r.data.color));
 check('markdown stars are cleaned from the title', r.data.title === 'White running sneakers', r.data.title);
 r = await sug(JPG, ''); check('JPEG photo works too', r.data.ok === true);
 r = await sug('data:image/png;base64,' + Buffer.from('hello world, I am not an image').toString('base64'), ''); check('text pretending to be an image is refused', r.status === 400, r.status);
@@ -27,7 +28,8 @@ r = await call('POST', '/api/auth/login', null, null, JSON.stringify({ email: 'a
 
 r = await sug(PNG, 'junk');
 check('a category or condition not on our lists is dropped, the rest is kept', r.data.ok && r.data.category === null && r.data.condition === null && !!r.data.title, JSON.stringify(r.data));
-r = await sug(PNG, 'unsure'); check('condition is left empty when the AI is not sure', r.data.ok && r.data.condition === null && r.data.category === 'Sneakers', JSON.stringify(r.data));
+r = await sug(PNG, 'unsure badcolor'); check('condition is left empty when the AI is not sure', r.data.ok && r.data.condition === null && r.data.category === 'Sneakers', JSON.stringify(r.data));
+check('unknown and repeated colours are dropped, at most two', r.data.color === 'Black/Red', JSON.stringify(r.data.color));
 r = await sug(PNG, 'phone'); check('a title or description with a phone number or off-app wording is dropped', r.data.ok && r.data.title === null && r.data.description === null && r.data.category === 'Sneakers', JSON.stringify(r.data));
 r = await sug(PNG, 'junk phone'); check('nothing usable gives reason "unclear"', r.data.ok === false && r.data.reason === 'unclear', JSON.stringify(r.data));
 r = await sug(PNG, 'person'); check('a photo that is not a product is reported', r.data.ok === false && r.data.reason === 'not_product', JSON.stringify(r.data));

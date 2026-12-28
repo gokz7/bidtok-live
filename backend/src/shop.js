@@ -85,6 +85,7 @@ export function addReview(userId, orderId, rating, text) {
     const o = await t.get('SELECT o.*, a.seller_id AS seller_id FROM orders o JOIN auctions a ON a.id = o.auction_id WHERE o.id = ? AND o.user_id = ? FOR UPDATE OF o', orderId, userId);
     if (!o) throw new HttpError(404, 'Order not found');
     if (!PAID.includes(o.status)) throw new HttpError(409, 'You can review an order after you have paid for it');
+    if (o.status !== 'delivered' || o.refunded_at) throw new HttpError(409, o.refunded_at ? 'Refunded orders cannot be reviewed' : 'You can review an order once it has been delivered');
     if (await t.get('SELECT 1 AS x FROM reviews WHERE order_id = ?', orderId)) throw new HttpError(409, 'You already reviewed this order');
     await t.run('INSERT INTO reviews (order_id, auction_id, seller_id, buyer_id, rating, text, created_at) VALUES (?,?,?,?,?,?,?)', orderId, o.auction_id, o.seller_id, userId, stars, body, Date.now());
     const me = await t.get('SELECT username FROM users WHERE id = ?', userId);

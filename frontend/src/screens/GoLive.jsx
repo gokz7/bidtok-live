@@ -12,7 +12,7 @@ const DURATIONS = [['30s', 30], ['1 min', 60], ['5 min', 300], ['30 min', 1800]]
 
 export default function GoLive({ user, onCreated, toast }) {
   const [f, setF] = useState({
-    title: '', subtitle: '', emoji: '👟', category: 'Sneakers', condition: '', size: '',
+    title: '', subtitle: '', emoji: '👟', category: 'Sneakers', condition: '', size: '', color: '',
     startPrice: '5000', buyNowPrice: '', minIncrement: '500', durationSec: 60, price: '1999', stock: '10',
   });
   const [kind, setKind] = useState('fixed'); // fixed = normal shop product, auction = timed bidding
@@ -41,6 +41,7 @@ export default function GoLive({ user, onCreated, toast }) {
         if (r.description) put.subtitle = r.description.split(/(?<=[.!?])\s/)[0].slice(0, 80);
         if (r.category && CATEGORIES.includes(r.category)) { put.category = r.category; put.emoji = CAT_EMOJI[r.category] || undefined; }
         if (r.condition) put.condition = r.condition;
+        if (r.color) put.color = r.color;
         setF((x) => ({ ...x, ...Object.fromEntries(Object.entries(put).filter(([k, v]) => v && (k === 'category' || !x[k]))) }));
         setAiKeys(Object.keys(put).filter((k) => k !== 'emoji'));
         setAiNote(r.condition ? '' : 'The condition cannot be judged from a photo, so please fill it in yourself.');
@@ -124,6 +125,8 @@ export default function GoLive({ user, onCreated, toast }) {
         <div><label className="label">Condition{aiKeys.includes('condition') && <AiTag />}</label><input className="input" placeholder="Deadstock" value={f.condition} onChange={set('condition')} /></div>
         <div><label className="label">Size</label><input className="input" placeholder="UK 9" value={f.size} onChange={set('size')} /></div>
       </div>
+
+      <div><label className="label">Colour{aiKeys.includes('color') && <AiTag />}</label><input className="input" placeholder="e.g. Black/White" maxLength={30} value={f.color} onChange={set('color')} /></div>
       {fixed ? (
         <div className="row2">
           <div><label className="label">Price (₹)</label><input className="input" inputMode="numeric" value={f.price} onChange={set('price')} /></div>

@@ -7,6 +7,15 @@ http.createServer((req, res) => {
   req.on('data', (c) => (body += c));
   req.on('end', () => {
     const j = JSON.parse(body || '{}');
+    if (req.url.includes(':embedContent') || req.url.includes(':batchEmbedContents')) { // bag-of-words vectors plus a few "concepts", so meaning beats exact words
+      const CONCEPTS = { monsoon: ['waterproof', 'rain'], rainy: ['waterproof', 'rain'], dad: ['watch', 'leather', 'classic'], father: ['watch', 'leather'], gift: ['gift'] };
+      const vec = (text, dims) => { const v = new Array(dims).fill(0); for (const w of (text.toLowerCase().match(/[a-z0-9]+/g) || [])) for (const t of [w, ...(CONCEPTS[w] || [])]) { let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) >>> 0; v[h % dims] += 1; } return v; };
+      const reqs = j.requests || [j];
+      if (reqs.some((x) => (x.content?.parts?.[0]?.text || '').includes('embedfail'))) { res.writeHead(500); res.end('{}'); return; }
+      const out = reqs.map((x) => ({ values: vec(x.content?.parts?.[0]?.text || '', x.outputDimensionality || 64) }));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(j.requests ? { embeddings: out } : { embedding: out[0] })); return;
+    }
     if (req.url.includes('tts')) { // a short 24 kHz sine wave stands in for speech
       if (req.headers['x-goog-api-key'] !== 'test-key') { res.writeHead(403); res.end('{}'); return; }
       const pcm = Buffer.alloc(24000 * 2); for (let i = 0; i < 24000; i++) pcm.writeInt16LE(Math.round(Math.sin(i / 20) * 8000), i * 2);
@@ -20,12 +29,36 @@ http.createServer((req, res) => {
       const textPart = j.contents?.[0]?.parts?.find((x) => x.text)?.text || '';
       const hint = (textPart.match(/hint \(may be empty\): \"\"\"([\s\S]*?)\"\"\"/) || [])[1] || '';
       const hasImage = !!j.contents?.[0]?.parts?.find((x) => x.inlineData?.data);
-      let out = { isProduct: true, category: 'Sneakers', condition: 'Like New', conditionSure: true, title: '**White** running sneakers', description: 'A pair of white running sneakers with a thick sole. The laces are intact and the upper looks clean.', confidence: 'high' };
+      let out = { isProduct: true, category: 'Sneakers', condition: 'Like New', conditionSure: true, colors: ['White', 'Blue'], title: '**White** running sneakers', description: 'A pair of white running sneakers with a thick sole. The laces are intact and the upper looks clean.', confidence: 'high' };
       if (!hasImage) out = { ...out, isProduct: false };
-      if (hint.includes('junk')) out = { ...out, category: 'Not a real category', condition: 'Mint' };
+      if (hint.includes('junk')) out = { ...out, category: 'Not a real category', condition: 'Mint', colors: [] };
       if (hint.includes('unsure')) out = { ...out, conditionSure: false };
       if (hint.includes('phone')) out = { ...out, title: 'Call 9876543210 for price', description: 'Whatsapp me for the best price on these.' };
+      if (hint.includes('badcolor')) out = { ...out, colors: ['Hot Pink', 'Black', 'Black', 'Red'] };
       if (hint.includes('person')) out = { ...out, isProduct: false };
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] })); return;
+    }
+    if (sys.startsWith('You help a shopper REFINE')) { // Genie chat: refine the current filters
+      const msg = (j.contents?.[0]?.parts?.[0]?.text.match(/Shopper message: \"\"\"([\s\S]*?)\"\"\"/) || [])[1] || '';
+      if (msg.includes('mockfail')) { res.writeHead(500); res.end('oops'); return; }
+      let out = { newSearch: false, reset: false, priceChange: 'none', clear: [], category: '', kind: 'any', minPrice: 0, maxPrice: 0, minRating: 0, condition: '', color: '', words: '' };
+      if (/cheaper/i.test(msg)) out.priceChange = 'lower';
+      if (/in blue/i.test(msg)) out.color = 'Blue';
+      if (/live only/i.test(msg)) out.kind = 'live';
+      if (/any colou?r/i.test(msg)) out.clear = ['color'];
+      if (/leather/i.test(msg)) out.words = 'leather';
+      if (/watches/i.test(msg)) out = { ...out, newSearch: true, category: 'Watches', maxPrice: /1500/.test(msg) ? 1500 : 0 };
+      if (msg.includes('halluc')) out.maxPrice = 424242;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] })); return;
+    }
+    if (sys.startsWith('You turn a shopper')) { // Genie: typed sentence -> filters
+      const msg = (j.contents?.[0]?.parts?.[0]?.text.match(/Shopper message: \"\"\"([\s\S]*?)\"\"\"/) || [])[1] || '';
+      if (msg.includes('mockfail')) { res.writeHead(500); res.end('oops'); return; }
+      let out = { category: '', kind: 'any', minPrice: 0, maxPrice: 0, minRating: 0, condition: '', color: '', words: '' };
+      if (/sneaker/i.test(msg)) out = { ...out, category: 'Sneakers', color: /black/i.test(msg) ? 'Black' : '', words: /low top/i.test(msg) ? 'low top' : '', maxPrice: /2000/.test(msg) ? 2000 : 0, minRating: /4\s*star/i.test(msg) ? 4 : 0, kind: /live auction/i.test(msg) ? 'auction' : 'any' };
+      if (msg.includes('halluc')) out = { ...out, maxPrice: 777777 };
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] })); return;
     }

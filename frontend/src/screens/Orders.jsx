@@ -147,7 +147,7 @@ export default function Orders({ user, toast, onBack, onOpen, onAddress, startSa
             <div className="order-foot">
               <button className="btn btn-ghost btn-sm" onClick={() => setOpen(open === o.id ? null : o.id)}>{open === o.id ? 'Hide tracking' : 'Track order'}</button>
               {!sale && o.status === 'pending_payment' && <button className="btn btn-accent btn-sm" disabled={busyId === o.id} onClick={() => pay(o)}><CreditCard size={15} /> {busyId === o.id ? 'Please wait' : `Pay ${money(o.price)}`}</button>}
-              {!sale && isPaid(o.status) && !o.rating && <button className="btn btn-outline btn-sm" onClick={() => setReview(o)}><Star size={15} /> Review</button>}
+              {!sale && o.status === 'delivered' && !o.refundedAt && !o.rating && <button className="btn btn-outline btn-sm" onClick={() => setReview(o)}><Star size={15} /> Review</button>}
               {!sale && isPaid(o.status) && !o.refundedAt && (o.openDispute ? <span className="mini" style={{ alignSelf: 'center' }}>Dispute open</span> : <button className="btn btn-ghost btn-sm" onClick={() => setDispute(o)}>Report a problem</button>)}
               {!sale && o.rating && <span className="mini" style={{ alignSelf: 'center', marginLeft: 'auto', display: 'inline-flex', gap: 6, alignItems: 'center' }}><Stars value={o.rating} size={12} /> Your review</span>}
               {sale && ['paid', 'paid_simulated'].includes(o.status) && <button className="btn btn-accent btn-sm" disabled={busyId === o.id} onClick={() => step(o, 'ship')}>Mark shipped</button>}

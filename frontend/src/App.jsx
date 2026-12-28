@@ -16,6 +16,7 @@ import Splash from './Splash.jsx';
 import LiveBar from './LiveBar.jsx';
 import Activity from './screens/Activity.jsx';
 import Buying from './screens/Buying.jsx';
+import Genie from './screens/Genie.jsx';
 import { stopHostStream } from './Stream.jsx';
 import SellerHub from './screens/sell/SellerHub.jsx';
 import Address from './screens/Address.jsx';
@@ -123,6 +124,7 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
         </div>
       )}
       {page?.name === 'cart' && <Cart onBack={back} onOpen={openRoom} onOrders={() => swap('orders')} onAddress={() => nav('address')} toast={toast} />}
+      {page?.name === 'genie' && <Genie onBack={back} onOpen={openRoom} toast={toast} />}
       {page?.name === 'saved' && <Saved onBack={back} onOpen={openRoom} toast={toast} />}
       {(page?.name === 'orders' || page?.name === 'sales') && <Orders key={page.name + (page.startTab || '')} user={user} startSales={page.name === 'sales'} startTab={page.startTab} onBack={back} onOpen={openRoom} onAddress={() => nav('address')} toast={toast} />}
       {page?.name === 'listing' && <ListingWizard key={page.id || 'new'} id={page.id} toast={toast} onClose={back} onDone={(l, avatarLot) => { back(); if (avatarLot) nav('post', { lot: avatarLot }); }} />}
@@ -150,9 +152,9 @@ function Shell({ user, setUser, onLogout, toast, msg }) {
       {!page && (
         <>
           <div className="app">
-            {tab === 'discover' && <Discover key={cat0 + '|' + q0} toast={toast} cat0={cat0} q0={q0} onOpen={openRoom} onNav={(t, p) => (t === 'cart' || t === 'inbox' ? nav(t, p) : setTab(t))} />}
+            {tab === 'discover' && <Discover key={cat0 + '|' + q0} toast={toast} cat0={cat0} q0={q0} onOpen={openRoom} onNav={(t, p) => (t === 'cart' || t === 'inbox' || t === 'genie' ? nav(t, p) : setTab(t))} />}
             {tab === 'categories' && <Categories onCart={() => nav('cart')} onSearch={(t) => { setQ0(t); setCat0('All'); setTab('discover'); window.scrollTo(0, 0); }} onPick={(c) => { setQ0(''); setCat0(c); setTab('discover'); window.scrollTo(0, 0); }} />}
-            {tab === 'buying' && <Buying onGo={toActivity} onCart={() => nav('cart')} onOpen={openRoom} onSeller={openSeller} onBrowse={() => { setCat0('All'); setQ0(''); setTab('discover'); }} />}
+            {tab === 'buying' && <Buying onGenie={() => nav('genie')} onGo={toActivity} onCart={() => nav('cart')} onOpen={openRoom} onSeller={openSeller} onBrowse={() => { setCat0('All'); setQ0(''); setTab('discover'); }} />}
             {tab === 'activity' && <Activity key={actTab} start={actTab} onOpen={openRoom} onOrders={() => nav('orders')} onBrowse={() => { setCat0('All'); setQ0(''); setTab('discover'); }} onCart={() => nav('cart')} />}
             {tab === 'profile' && <Account user={user} onNav={nav} onLogout={onLogout} onOnboard={() => setOnboard('hub')} toast={toast} />}
           </div>

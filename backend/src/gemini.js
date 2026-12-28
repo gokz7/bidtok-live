@@ -153,3 +153,51 @@ export async function geminiJson({ system, user, schema, maxTokens = 400, image 
     clearTimeout(timer);
   }
 }
+
+// ---------- embeddings (meaning search) ----------
+// Own small budget so it never starves the chat / vision calls. Free-tier limits are low and have been reported to change,
+// so every failure just turns the feature off for a while and search falls back to words.
+const EMBED_PER_MIN = Number(process.env.GEMINI_EMBED_MAX_PER_MIN || 30);
+const EMBED_PER_DAY = Number(process.env.GEMINI_EMBED_MAX_PER_DAY || 800);
+const EMBED_DIMS = Number(process.env.GEMINI_EMBED_DIMS || 512);
+let eCalls = []; let eDay = { day: '', n: 0 }; let eFails = 0; let eOffUntil = 0;
+export const embedOn = () => geminiOn() && process.env.GENIE_EMBED !== 'off' && Date.now() >= eOffUntil;
+const unit = (a) => { let n = 0; for (const x of a) n += x * x; n = Math.sqrt(n) || 1; return Float32Array.from(a, (x) => x / n); };
+
+export async function geminiEmbed(texts, task = 'RETRIEVAL_DOCUMENT') {
+  if (!embedOn() || !texts.length) return null;
+  const now = Date.now(); const day = new Date(now).toISOString().slice(0, 10);
+  if (eDay.day !== day) eDay = { day, n: 0 };
+  eCalls = eCalls.filter((t) => now - t < 60_000);
+  if (eCalls.length >= EMBED_PER_MIN || eDay.n + texts.length > EMBED_PER_DAY) return null;
+  eCalls.push(now); eDay.n += texts.length;
+  const base = process.env.GEMINI_API_URL || 'https://generativelanguage.googleapis.com';
+  const model = process.env.GEMINI_EMBED_MODEL || 'gemini-embedding-001';
+  const one = (t) => ({ model: `models/${model}`, content: { parts: [{ text: t }] }, taskType: task, outputDimensionality: EMBED_DIMS });
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const single = texts.length === 1;
+    const res = await fetch(`${base}/v1beta/models/${encodeURIComponent(model)}:${single ? 'embedContent' : 'batchEmbedContents'}`, {
+      method: 'POST', signal: ctl.signal,
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+      body: JSON.stringify(single ? one(texts[0]) : { requests: texts.map(one) }),
+    });
+    if (!res.ok) {
+      eFails++;
+      if (res.status === 404 || res.status === 403) eOffUntil = Date.now() + 3_600_000; // wrong model name or no access: stop for an hour
+      else if (res.status === 429 || eFails >= 3) eOffUntil = Date.now() + 600_000;
+      return null;
+    }
+    const j = await res.json();
+    const vals = single ? [j?.embedding?.values] : (j?.embeddings || []).map((e) => e?.values);
+    if (vals.length !== texts.length || vals.some((v) => !Array.isArray(v) || !v.length)) { eFails++; return null; }
+    eFails = 0;
+    return vals.map(unit);
+  } catch {
+    eFails++; if (eFails >= 3) eOffUntil = Date.now() + 600_000;
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

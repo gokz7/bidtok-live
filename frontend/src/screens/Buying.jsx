@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ShoppingCart, Gavel, Heart, Package, Users } from 'lucide-react';
+import { ShoppingCart, Gavel, Heart, Package, Users, Sparkles } from 'lucide-react';
 import { api, mediaUrl } from '../api.js';
 import { money } from '../ui.jsx';
 import { useShop } from '../store.jsx';
@@ -7,7 +7,7 @@ import { useShop } from '../store.jsx';
 function Thumb({ url, emoji }) { return <span className="ac-th">{url ? <img src={mediaUrl(url)} alt="" /> : emoji}</span>; }
 
 // The buyer's home base (replaces the Sell tab for buyer accounts): bids, cart, saved, orders, and the sellers they follow.
-export default function Buying({ onGo, onCart, onOpen, onSeller, onBrowse }) {
+export default function Buying({ onGenie, onGo, onCart, onOpen, onSeller, onBrowse }) {
   const { cart, wish } = useShop();
   const [bids, setBids] = useState(null);
   const [orders, setOrders] = useState(null);
@@ -39,6 +39,8 @@ export default function Buying({ onGo, onCart, onOpen, onSeller, onBrowse }) {
   return (
     <>
       <div className="ac-head"><h1>Buying</h1><button className="hm-gift" onClick={onCart} aria-label="Cart"><ShoppingCart size={18} /></button></div>
+
+      <button className="gn-promo" onClick={onGenie}><Sparkles size={20} /><span className="grow"><b>Not sure what to buy? Ask Genie</b><em>Pick a category, price and more. I find it for you.</em></span></button>
 
       {outbid > 0 && (
         <button className="buy-alert" onClick={() => onGo('bids')}>

@@ -270,6 +270,22 @@ CREATE TABLE IF NOT EXISTS show_items (
   PRIMARY KEY (show_id, listing_id)
 );
 
+-- Genie alerts: a buyer saves a search and gets a notification when a new match is listed or goes live.
+CREATE TABLE IF NOT EXISTS saved_searches (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  name TEXT NOT NULL,
+  filters TEXT NOT NULL,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_saved_searches_user ON saved_searches(user_id);
+CREATE TABLE IF NOT EXISTS saved_search_hits (
+  search_id INTEGER NOT NULL REFERENCES saved_searches(id) ON DELETE CASCADE,
+  auction_id INTEGER NOT NULL,
+  event TEXT NOT NULL,
+  PRIMARY KEY (search_id, auction_id, event)
+);
+
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipped_at BIGINT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivered_at BIGINT;
 
@@ -304,6 +320,9 @@ CREATE INDEX IF NOT EXISTS idx_addr_user ON addresses(user_id);
 -- fixed-price products: kind 'fixed' has a stock count and no end time; several orders per product are allowed
 ALTER TABLE auctions ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'auction';
 ALTER TABLE auctions ADD COLUMN IF NOT EXISTS stock INTEGER;
+ALTER TABLE auctions ADD COLUMN IF NOT EXISTS color TEXT;
+ALTER TABLE auctions ADD COLUMN IF NOT EXISTS keywords TEXT;
+ALTER TABLE auctions ADD COLUMN IF NOT EXISTS embedding TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS ship_to TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE auctions ADD COLUMN IF NOT EXISTS removed INTEGER NOT NULL DEFAULT 0;

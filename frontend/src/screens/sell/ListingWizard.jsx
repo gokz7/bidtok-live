@@ -56,7 +56,7 @@ export default function ListingWizard({ id, onClose, onDone, toast }) {
         setAi(note ? { state: 'note', note } : null); return;
       }
       const put = {};
-      for (const k of ['category', 'title', 'description', 'condition']) if (r[k] && !fRef.current[k]) put[k] = r[k];
+      for (const k of ['category', 'title', 'description', 'condition', 'color']) if (r[k] && !fRef.current[k]) put[k] = r[k];
       if (Object.keys(put).length) { set(put, true); setAiKeys((k) => [...new Set([...k, ...Object.keys(put)])]); }
       setAi(!r.condition && !fRef.current.condition ? { state: 'note', note: 'The condition cannot be judged from a photo, so please choose it yourself.' } : null);
     } catch { setAi(null); } // never block the seller: if anything fails they just fill in the form
@@ -134,7 +134,7 @@ export default function ListingWizard({ id, onClose, onDone, toast }) {
                 <Field label="Brand"><input className="input" maxLength={40} value={f.brand} onChange={(e) => set({ brand: e.target.value })} placeholder="Optional" /></Field>
                 <Field label="Model"><input className="input" maxLength={60} value={f.model} onChange={(e) => set({ model: e.target.value })} placeholder="Optional" /></Field>
                 <Field label="Size"><input className="input" maxLength={20} value={f.size} onChange={(e) => set({ size: e.target.value })} placeholder="e.g. UK 9" /></Field>
-                <Field label="Colour"><input className="input" maxLength={30} value={f.color} onChange={(e) => set({ color: e.target.value })} placeholder="e.g. Red/Black" /></Field>
+                <Field label="Colour" ai={aiKeys.includes('color')}><input className="input" maxLength={30} value={f.color} onChange={(e) => set({ color: e.target.value })} placeholder="e.g. Red/Black" /></Field>
               </div>
               <Field label="SKU" hint="Your own product code. Only you see it."><input className="input" maxLength={40} value={f.sku} onChange={(e) => set({ sku: e.target.value })} placeholder="Optional" /></Field>
             </>

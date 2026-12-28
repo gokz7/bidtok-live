@@ -1,5 +1,6 @@
 // AI host: a seller picks a cartoon avatar and types what to say about a fixed-price product.
 // Viewers' phones do the speaking (browser voices), so this server only stores and validates the text.
+import { bus } from './events.js';
 import { db, tx } from './db.js';
 import { HttpError } from './auctions.js';
 import { scanChat } from './console.js';
@@ -101,6 +102,7 @@ export async function saveAiHost(userId, auctionId, body) {
   const ex = await db.get('SELECT auction_id FROM ai_hosts WHERE auction_id = ?', auctionId);
   if (ex) await db.run('UPDATE ai_hosts SET avatar = ?, primary_lang = ?, pitch = ?, faq = ?, info = ?, enabled = ?, updated_at = ? WHERE auction_id = ?', avatar, primary, JSON.stringify(pitch), JSON.stringify(faq), info, enabled, now, auctionId);
   else await db.run('INSERT INTO ai_hosts (auction_id, user_id, avatar, primary_lang, pitch, faq, info, enabled, updated_at) VALUES (?,?,?,?,?,?,?,?,?)', auctionId, userId, avatar, primary, JSON.stringify(pitch), JSON.stringify(faq), info, enabled, now);
+  if (enabled) bus.emit('lot:live', String(auctionId)); // an AI-hosted item counts as live for Genie alerts
   return getAiHost(auctionId, userId);
 }
 

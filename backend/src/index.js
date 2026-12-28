@@ -37,6 +37,10 @@ import { isAdminEmail, adminOnly, stats as adminStats, users as adminUsers, admi
 import * as cx from './console.js'
 import * as askme from './askme.js'
 import { suggestFromPhoto, draftPitch } from './suggest.js'
+import { readFilters, filterLots, genieParse, genieChat, genieInsights, pickLots, runAlerts, alertName, alertable, alertFilters } from './genie.js'
+import { embedPending, embedQuery, vectors } from './embed.js'
+import { embedOn } from './gemini.js'
+import { bus } from './events.js'
 import { geminiOn } from './gemini.js'
 import * as ct from './content.js';
 import * as ai from './ai.js';
@@ -55,6 +59,7 @@ const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(here, '..', 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 await seed(); // only seeds when the database is empty
+setTimeout(() => embedPending(), 15_000).unref(); // give every product a meaning vector (one batch request)
 await ensureDemoBuyer(); // the buyer-only demo login (also added to databases seeded before it existed)
 await cx.initCategories();
 await cx.initSettings();
@@ -100,7 +105,7 @@ app.post('/api/webhooks/razorpay', express.raw({ type: '*/*', limit: '200kb' }),
 
 const json50 = express.json({ limit: '50kb' });
 const jsonPhoto = express.json({ limit: '800kb' }); // only for the photo-suggestion route
-app.use((req, res, next) => (req.path === '/api/sell/suggest' ? jsonPhoto(req, res, next) : json50(req, res, next)));
+app.use((req, res, next) => (req.path === '/api/sell/suggest' || req.path === '/api/genie/photo' ? jsonPhoto(req, res, next) : json50(req, res, next)));
 app.use('/api', rateLimit('api', 600, 60_000)); // generous per-IP ceiling for everything
 
 const server = http.createServer(app);
@@ -118,7 +123,7 @@ function view(a) {
     minIncrement: a.min_increment, currentBid: a.current_bid, endsAt: a.ends_at, status: a.status,
     sellerId: a.seller_id, sellerName: a.seller_name, topBidder: a.top_bidder || null,
     topBidderId: a.highest_bidder_id || null, topPaddle: a.highest_bidder_id ? paddle(a.highest_bidder_id) : null,
-    kind: a.kind || 'auction', stock: a.stock ?? null,
+    kind: a.kind || 'auction', stock: a.stock ?? null, color: a.color || null,
     bidCount: a.bid_count, sellerRating: a.seller_rating ? Math.round(Number(a.seller_rating) * 10) / 10 : null, sellerReviews: Number(a.seller_reviews || 0), viewers: viewers(a.id), streaming: streaming.has(skey(a)), aiHost: !!a.ai_on, showId: a.show_id || null, suddenDeath: !!a.sudden_death, imageUrl: a.image_url || null, videoUrl: a.video_url || null,
   };
 }
@@ -295,6 +300,73 @@ app.post('/api/auth/reset', rateLimit('reset', 10, 3_600_000, emailKey), h(async
 }));
 
 // Buyer hub: the sellers I follow, and what they have live or on sale right now.
+// Genie: guided search. The filters are applied by plain code, so the same filters always give the same results.
+app.get('/api/genie/search', auth, h(async (req) => {
+  const f = readFilters(req.query);
+  const lots = (await listAuctions(null)).map(view).filter((a) => a.status === 'active' && a.sellerId !== req.user.id);
+  let sem = null;
+  if (f.sem && embedOn()) { // rank by meaning; if the embedding service says no, the words still rank the results
+    const qv = await embedQuery(f.sem);
+    if (qv) sem = { qv, vecs: await vectors() };
+    embedPending(); // fill in vectors for any new products (cheap: one batch, rate limited)
+  }
+  return filterLots(lots, f, sem);
+}));
+// Genie chat: one message in, updated filters + a code-written reply + tap-to-answer chips out.
+app.post('/api/genie/chat', auth, rateLimit('geniechat', 20, 60_000, (r) => r.user.id), h(async (req) => {
+  const lots = (await listAuctions(null)).map(view).filter((a) => a.status === 'active' && a.sellerId !== req.user.id);
+  return genieChat(req.body?.text, req.body?.filters, lots);
+}));
+
+// Picks for you: scored from what this buyer saved, bid on, bought and follows; every pick says why.
+app.get('/api/genie/picks', auth, h(async (req) => {
+  const lots = (await listAuctions(null)).map(view).filter((a) => a.status === 'active' && a.sellerId !== req.user.id);
+  return { picks: pickLots(lots, await genieInsights(req.user.id)) };
+}));
+// Search by photo: the vision AI reads category, colour and a short name; the buyer checks the options before searching.
+app.post('/api/genie/photo', auth, rateLimit('geniephoto', 8, 60_000, (r) => r.user.id), h(async (req) => {
+  const r = await suggestFromPhoto(req.body?.image, '');
+  if (!r.ok) return r;
+  return { ok: true, name: r.title || '', filters: readFilters({ category: r.category || '', color: (r.color || '').split('/')[0], q: r.title || '', soft: '1' }) };
+}));
+// Alerts: a saved search that notifies the buyer when a new match is listed or goes live.
+app.get('/api/genie/alerts', auth, h(async (req) => ({
+  alerts: (await db.all('SELECT id, name, filters, created_at FROM saved_searches WHERE user_id = ? ORDER BY id DESC', req.user.id)).map((x) => ({ id: Number(x.id), name: x.name, filters: readFilters(JSON.parse(x.filters)) })),
+})));
+app.post('/api/genie/alerts', auth, rateLimit('genieal', 20, 600_000, (r) => r.user.id), h(async (req) => {
+  const f = alertFilters(readFilters(req.body?.filters || {}));
+  const name = alertName(f);
+  if (!alertable(f)) throw new HttpError(400, 'Choose a category, price or another option before saving an alert');
+  const json = JSON.stringify(f);
+  const same = (await db.all('SELECT id, filters FROM saved_searches WHERE user_id = ?', req.user.id));
+  const dup = same.find((x) => x.filters === json);
+  if (dup) return { ok: true, id: Number(dup.id), name, duplicate: true };
+  if (same.length >= 10) throw new HttpError(400, 'You can keep up to 10 alerts. Delete one first.');
+  const id = await db.insert('INSERT INTO saved_searches (user_id, name, filters, created_at) VALUES (?,?,?,?)', req.user.id, name, json, Date.now());
+  return { ok: true, id: Number(id), name };
+}));
+app.delete('/api/genie/alerts/:id', auth, h(async (req) => {
+  const x = await db.get('SELECT id FROM saved_searches WHERE id = ? AND user_id = ?', toId(req.params.id), req.user.id);
+  if (!x) throw new HttpError(404, 'Alert not found');
+  await db.run('DELETE FROM saved_search_hits WHERE search_id = ?', x.id);
+  await db.run('DELETE FROM saved_searches WHERE id = ?', x.id);
+  return { ok: true };
+}));
+// New product listed / item went live -> check every saved search (best effort, never blocks the seller)
+async function alertsFor(key, event) {
+  try {
+    const ids = String(key).startsWith('s')
+      ? (await db.all("SELECT id FROM auctions WHERE show_id = ? AND status = 'active'", toId(String(key).slice(1)))).map((r) => Number(r.id))
+      : [toId(key)];
+    for (const id of ids) { const a = await getAuction(id); if (a && !a.removed && a.status === 'active') await runAlerts(view(a), event); }
+  } catch (e) { console.error('genie alerts:', e.message); }
+}
+let embedTimer = null;
+bus.on('lot:new', (id) => { alertsFor(id, 'new'); clearTimeout(embedTimer); embedTimer = setTimeout(() => embedPending(), 800); }); // new product -> its meaning vector
+bus.on('lot:live', (key) => { alertsFor(key, 'live'); });
+
+app.post('/api/genie/parse', auth, rateLimit('genie', 15, 60_000, (r) => r.user.id), h((req) => genieParse(req.body?.text)));
+
 app.get('/api/me/following', auth, h(async (req) => {
   const sellers = await db.all('SELECT u.id, u.username FROM follows f JOIN users u ON u.id = f.following_id WHERE f.follower_id = ? ORDER BY u.username LIMIT 200', req.user.id);
   const ids = new Set(sellers.map((x) => Number(x.id)));
@@ -369,6 +441,7 @@ app.post('/api/auctions', auth, rateLimit('lot', 20, 600_000, (r) => r.user.id),
       emoji: String(b.emoji || '\u{1F4E6}').slice(0, 8), category: b.category,
       condition: String(b.condition || '').slice(0, 30), size: String(b.size || '').slice(0, 20),
       price: int(b.price), stock: int(b.stock), imageUrl: cleanUrl(b.imageUrl), videoUrl: cleanUrl(b.videoUrl),
+      color: String(b.color || '').slice(0, 30), keywords: String(b.keywords || '').slice(0, 300),
     };
     if (f.title.length < 3 || f.title.length > 80) throw new HttpError(400, 'Title must be 3-80 characters');
     if (!CATEGORIES.includes(f.category)) throw new HttpError(400, 'Pick a category');
@@ -815,7 +888,7 @@ io.on('connection', (socket) => {
         if (sh?.status !== 'live') return ack?.({ ok: false });
       } else if (a.status !== 'active') return ack?.({ ok: false });
       const key = skey(a);
-      if (p.on) streaming.set(key, socket.id); else if (streaming.get(key) === socket.id) streaming.delete(key);
+      if (p.on) { streaming.set(key, socket.id); bus.emit('lot:live', key); } else if (streaming.get(key) === socket.id) streaming.delete(key);
       if (a.show_id) io.to(sroom(a.show_id)).emit('stream_state', { showId: a.show_id, on: streaming.has(key) });
       io.to(room(id)).emit('stream_state', { auctionId: id, on: streaming.has(key) });
       io.emit('lobby_update');

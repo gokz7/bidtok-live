@@ -132,6 +132,7 @@ export async function publishListing(userId, id, imageOf) {
     auctionId = await createAuction(userId, {
       kind: 'fixed', title: cur.title, subtitle: String(cur.description || '').replace(/\s+/g, ' ').trim().slice(0, 80), emoji: EMOJI[cur.category] || '\u{1F4E6}', category: CATEGORIES.includes(cur.category) ? cur.category : 'Collectibles',
       condition: cur.condition, size: cur.size || '', price: cur.price, stock: cur.quantity, imageUrl: img ?? null, videoUrl: vid ?? null,
+      color: cur.color || null, keywords: [cur.brand, cur.model, cur.description].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 300),
     });
   }
   await db.run("UPDATE listings SET status = 'published', auction_id = ?, updated_at = ? WHERE id = ?", auctionId, Date.now(), id);

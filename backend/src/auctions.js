@@ -1,3 +1,4 @@
+import { bus } from './events.js';
 import { db, tx } from './db.js';
 import { notify, rupees } from './notify.js';
 
@@ -92,14 +93,19 @@ async function createOrder(t, a, userId, price, how = 'won', qty = 1) {
 }
 
 export async function createAuction(sellerId, f) {
+  const r = await createAuctionRow(sellerId, f);
+  bus.emit('lot:new', typeof r === 'object' && r ? r.id : r); // Genie alerts listen for this
+  return r;
+}
+async function createAuctionRow(sellerId, f) {
   const now = Date.now();
   if (f.kind === 'fixed') {
     return db.insert(
       `INSERT INTO auctions (seller_id, title, subtitle, emoji, category, item_condition, size,
-         start_price, buy_now_price, min_increment, current_bid, ends_at, status, created_at, image_url, video_url, kind, stock)
-       VALUES (?,?,?,?,?,?,?,?,?,1,?,?, 'active', ?, ?, ?, 'fixed', ?)`,
+         start_price, buy_now_price, min_increment, current_bid, ends_at, status, created_at, image_url, video_url, kind, stock, color, keywords)
+       VALUES (?,?,?,?,?,?,?,?,?,1,?,?, 'active', ?, ?, ?, 'fixed', ?, ?, ?)`,
       sellerId, f.title, f.subtitle ?? null, f.emoji, f.category, f.condition ?? null, f.size ?? null,
-      f.price, f.price, f.price, FAR, now, f.imageUrl ?? null, f.videoUrl ?? null, f.stock
+      f.price, f.price, f.price, FAR, now, f.imageUrl ?? null, f.videoUrl ?? null, f.stock, f.color || null, f.keywords || null
     );
   }
   return db.insert(
