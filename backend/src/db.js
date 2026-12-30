@@ -313,6 +313,9 @@ CREATE TABLE IF NOT EXISTS import_items (
 );
 CREATE INDEX IF NOT EXISTS idx_import_items_job ON import_items(job_id);
 CREATE INDEX IF NOT EXISTS idx_import_items_key ON import_items(item_key);
+ALTER TABLE import_jobs ADD COLUMN IF NOT EXISTS ai_avatar TEXT;
+ALTER TABLE import_jobs ADD COLUMN IF NOT EXISTS ai_langs TEXT;
+ALTER TABLE import_items ADD COLUMN IF NOT EXISTS pitch_by TEXT;
 CREATE TABLE IF NOT EXISTS saved_search_hits (
   search_id INTEGER NOT NULL REFERENCES saved_searches(id) ON DELETE CASCADE,
   auction_id INTEGER NOT NULL,

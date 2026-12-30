@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight, ChevronLeft, X, Radio, Plus, LayoutDashboard, CalendarPlus, PlusSquare } from 'lucide-react';
+import { ChevronRight, ChevronLeft, X, Radio, Plus, LayoutDashboard, CalendarPlus, PlusSquare, Globe } from 'lucide-react';
 import { api } from './api.js';
 import { Sheet } from './ui.jsx';
 import { STATES } from './screens/Address.jsx';
@@ -18,6 +18,7 @@ export function SellSheet({ onClose, onPick }) {
       <div className="sellrows">
         <Row k="live" icon={Radio} title="Go Live" sub="Start a live show and sell on camera" />
         <Row k="list" icon={Plus} title="List an Item" sub="Auction, Buy It Now or Giveaway" />
+        <Row k="import" icon={Globe} title="Import from website" sub="Paste your shop link to list products" />
         <Row k="show" icon={CalendarPlus} title="Schedule a Show" sub="Plan your next live show" />
         <Row k="hub" icon={LayoutDashboard} title="Seller Hub" sub="Inventory, shows, orders, sales" />
       </div>

@@ -101,6 +101,7 @@ function Shell({ user, setUser, onLogout, toast, msg, ready = true }) {
     if (k === 'live') nav('sell', { live: true });
     else if (k === 'list') nav('listing');
     else if (k === 'show') nav('showwiz');
+    else if (k === 'import') nav('import');
     else if (k === 'post') nav('post');
     else nav('hub');
   };

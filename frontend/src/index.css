@@ -1271,3 +1271,16 @@ input[type='date'].input { color-scheme: dark; }
 .imp-res{display:flex;gap:8px;align-items:center;font-size:13px;padding:7px 0;border-top:1px solid var(--fill)}
 .imp-res em{font-style:normal;font-size:11px;color:#7a6470;max-width:40%;text-align:right}
 .imp-s-ok{color:#1a7f4b;flex:none}.imp-s-bad{color:#c0182b}.imp-s-mut{color:#7a6470;flex:none}
+
+.imp-chk{display:flex;gap:8px;align-items:center;font-size:14px}
+.imp-chk input{width:18px;height:18px;accent-color:#e0245e}
+.imp-avs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.imp-avs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:12px;border:2px solid transparent;background:#fff;font-size:11px}
+.imp-avs button.on{border-color:#e0245e}
+.imp-lang{font-size:12px;padding:6px 12px;border-radius:999px;border:1px solid #d9c7cf;background:#fff}
+.imp-lang.on{background:#e0245e;border-color:#e0245e;color:#fff}
+.imp-sw{display:flex;flex-direction:column;align-items:center;font-size:11px;gap:2px}
+.imp-sw input{width:20px;height:20px;accent-color:#e0245e}
+.imp-sw input,.imp-chk input{appearance:none;-webkit-appearance:none;width:22px;height:22px;border-radius:6px;border:2px solid #b9aab1;background:#fff;display:grid;place-items:center;padding:0;margin:0;min-height:0;box-shadow:none}
+.imp-sw input:checked,.imp-chk input:checked{background:#e0245e;border-color:#e0245e}
+.imp-sw input:checked::after,.imp-chk input:checked::after{content:'';width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}

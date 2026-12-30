@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Globe, Pencil, Plus, ImagePlus, X, CircleCheck, CircleAlert, Loader } from 'lucide-react';
 import { api, uploadMedia, mediaUrl } from '../../api.js';
 import { PageHead, money } from '../../ui.jsx';
+import { AvatarFace, AVATARS, LANG_LIST } from '../../AiHost.jsx';
 
 // Import products from the seller's own website: prove the site is theirs, check and edit the list, then list them all.
 const PAGE = 40;
@@ -22,6 +23,11 @@ export default function ImportSite({ onBack, onDone, toast }) {
   const [open, setOpen] = useState(null);
   const [msg, setMsg] = useState('');
   const [job, setJob] = useState(null);
+  const [aiOn, setAiOn] = useState(false);
+  const [avatar, setAvatar] = useState('priya');
+  const [langs, setLangs] = useState(['en']);
+  const [pit, setPit] = useState(null); // pitches to review after listing
+  const [pitMsg, setPitMsg] = useState('');
   const manualId = useRef(0);
 
   useEffect(() => {
@@ -91,9 +97,23 @@ export default function ImportSite({ onBack, onDone, toast }) {
         condition, shippingId: Number(shipping),
         items: picked.filter((x) => !x.manual).map((x) => ({ id: x.id, sel: true, ...view(x), keep: x.keep })),
         manual: picked.filter((x) => x.manual).map((x) => ({ ...view(x), media: x.media })),
+        ...(aiOn ? { aiHost: { avatar, langs } } : {}),
       };
       setJob(await api.post(`/api/sell/import/${pv.jobId}/start`, body)); setStep('running');
     } catch (e) { setMsg(e.message); } finally { setBusy(''); }
+  }
+
+  async function openPitches() {
+    setBusy('pitch'); setPitMsg('');
+    try { const r = await api.get(`/api/sell/import/${job.id}/pitches`); setPit(r.items); setStep('pitches'); } catch (e) { toast(e.message); } finally { setBusy(''); }
+  }
+  const setPitchText = (id, lang, text) => setPit((l) => l.map((x) => (x.auctionId === id ? { ...x, pitch: { ...x.pitch, [lang]: text }, touched: true } : x)));
+  async function savePitches() {
+    setBusy('pitch'); setPitMsg('');
+    try {
+      const r = await api.post(`/api/sell/import/${job.id}/pitches`, { items: pit.map((x) => ({ auctionId: x.auctionId, pitch: x.pitch, enabled: x.enabled })) });
+      if (r.failed.length) { setPitMsg(r.failed.map((f) => `${f.title || 'A product'}: ${f.error}`).join(' ')); toast(`${r.saved} saved. ${r.failed.length} need a fix.`); } else { toast(`${r.saved} AI host${r.saved === 1 ? '' : 's'} saved`); onDone(); }
+    } catch (e) { setPitMsg(e.message); } finally { setBusy(''); }
   }
 
   const shown = useMemo(() => {
@@ -102,6 +122,40 @@ export default function ImportSite({ onBack, onDone, toast }) {
   }, [items, q, rate]); // eslint-disable-line react-hooks/exhaustive-deps
   const ready = items.filter((x) => !problem(x));
   const nSel = items.filter((x) => x.sel).length;
+
+  // ---------- review the AI pitches
+  if (step === 'pitches' && pit) {
+    const nOn = pit.filter((x) => x.enabled).length;
+    return (
+      <div className="app flush">
+        <PageHead title="AI avatar pitches" onBack={() => setStep('running')} />
+        <div className="hub-body">
+          <p className="mini">Read each pitch and switch on the ones you like. Switched-on products show the avatar to viewers with an "AI HOST" tag. Nothing is spoken until you switch it on.</p>
+          <div className="imp-links"><button onClick={() => setPit((l) => l.map((x) => ({ ...x, enabled: true })))}>Switch all on</button><button onClick={() => setPit((l) => l.map((x) => ({ ...x, enabled: false })))}>All off</button></div>
+          {pit.map((x) => (
+            <div className="imp-row" key={x.auctionId}>
+              <div className="imp-top">
+                <span className="imp-th" style={{ background: 'none' }}><AvatarFace id={x.avatar} size={52} /></span>
+                <div className="grow">
+                  <b>{x.title}</b>
+                  <div className="imp-chips"><span className="chip">{x.by === 'ai' ? 'Written by AI' : 'Plain pitch from the details'}</span></div>
+                </div>
+                <label className="imp-sw"><input type="checkbox" checked={x.enabled} onChange={(e) => setPit((l) => l.map((y) => (y.auctionId === x.auctionId ? { ...y, enabled: e.target.checked } : y)))} aria-label={`AI host on for ${x.title}`} /><span>{x.enabled ? 'On' : 'Off'}</span></label>
+              </div>
+              {Object.keys(x.pitch).map((l) => (
+                <div key={l}>
+                  <label className="label" htmlFor={`pt${x.auctionId}${l}`}>{LANG_LIST.find((z) => z[0] === l)?.[1] || l}</label>
+                  <textarea id={`pt${x.auctionId}${l}`} className="input" rows={3} maxLength={1200} value={x.pitch[l]} onChange={(e) => setPitchText(x.auctionId, l, e.target.value)} />
+                </div>
+              ))}
+            </div>
+          ))}
+          <p className="imp-err" aria-live="polite" aria-atomic="true">{pitMsg}</p>
+          <div className="imp-foot"><button className="btn btn-accent btn-block" disabled={busy === 'pitch'} onClick={savePitches}>{busy === 'pitch' ? 'Saving...' : `Save, ${nOn} AI host${nOn === 1 ? '' : 's'} on`}</button></div>
+        </div>
+      </div>
+    );
+  }
 
   // ---------- running / done
   if (step === 'running' && job) {
@@ -121,7 +175,8 @@ export default function ImportSite({ onBack, onDone, toast }) {
           ))}
           {job.status === 'done' && (
             <>
-              <button className="btn btn-accent btn-block" style={{ marginTop: 14 }} onClick={onDone}>View my products</button>
+              {job.ai && job.ok > 0 && <button className="btn btn-accent btn-block" style={{ marginTop: 14 }} disabled={busy === 'pitch'} onClick={openPitches}>{busy === 'pitch' ? 'Opening...' : `Review AI avatar pitches (${job.ok})`}</button>}
+              <button className={'btn btn-block ' + (job.ai && job.ok > 0 ? 'btn-ghost' : 'btn-accent')} style={{ marginTop: job.ai && job.ok > 0 ? 8 : 14 }} onClick={onDone}>View my products</button>
               <button className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => { setStep('start'); setJob(null); setPv(null); setItems([]); }}>Import more</button>
             </>
           )}
@@ -218,6 +273,23 @@ export default function ImportSite({ onBack, onDone, toast }) {
           {shown.length > show && <button className="btn btn-ghost btn-block" onClick={() => setShow((n) => n + PAGE)}>Show more ({shown.length - show} left)</button>}
           {shown.length === 0 && <p className="mini">No products match.</p>}
           <button className="btn btn-ghost btn-block" style={{ marginTop: 10 }} onClick={addManual}><Plus size={16} /> Add a product myself</button>
+          <div className="imp-card">
+            <label className="imp-chk"><input type="checkbox" checked={aiOn} onChange={(e) => setAiOn(e.target.checked)} /> <b>Also sell these with an AI avatar host</b></label>
+            <p className="mini">Each product gets an animated avatar that presents it in its live room and answers buyers&apos; questions. Viewers see an &quot;AI HOST&quot; tag. After listing, you read each pitch and switch it on.</p>
+            {aiOn && (
+              <>
+                <label className="label">Avatar</label>
+                <div className="imp-avs">
+                  {AVATARS.map((a) => <button key={a.id} className={avatar === a.id ? 'on' : ''} aria-pressed={avatar === a.id} onClick={() => setAvatar(a.id)}><AvatarFace id={a.id} size={46} /><span>{a.name}</span></button>)}
+                </div>
+                <label className="label">Languages (up to 3)</label>
+                <div className="imp-chips">
+                  {LANG_LIST.map(([k, n]) => <button key={k} className={'imp-lang' + (langs.includes(k) ? ' on' : '')} aria-pressed={langs.includes(k)} onClick={() => setLangs((l) => (l.includes(k) ? (l.length > 1 ? l.filter((x) => x !== k) : l) : l.length < 3 ? [...l, k] : l))}>{n}</button>)}
+                </div>
+                <p className="mini">Pitches use only each product&apos;s own details. If the AI is busy, a plain pitch is built from the same details.</p>
+              </>
+            )}
+          </div>
           <p className="imp-err" aria-live="polite" aria-atomic="true">{msg}</p>
           <div className="imp-foot"><button className="btn btn-accent btn-block" disabled={busy === 'start'} onClick={start}>{busy === 'start' ? 'Starting...' : `List ${nSel} product${nSel === 1 ? '' : 's'}`}</button></div>
         </div>

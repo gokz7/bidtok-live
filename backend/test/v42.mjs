@@ -170,6 +170,59 @@ shopD.removeAllListeners('request'); shopD.on('request', (q, s) => { s.writeHead
 r = await call('POST', '/api/sell/import/verify', S, { url: URL_D, check: true });
 r = await call('POST', '/api/sell/import/fetch', S, { url: URL_D }); check('a site with no products says so clearly', r.status === 422 && /could not find products/i.test(r.data.error || ''), r.data.error);
 
+// ---------- AI avatar host for imported products
+let tagE = '';
+const shopE = http.createServer((q, s2) => {
+  const u = new URL(q.url, 'http://x'); const send = (c, t, b) => { s2.writeHead(c, { 'content-type': t }); s2.end(b); };
+  if (u.pathname === '/') return send(200, 'text/html', `<html><head>${tagE}</head></html>`);
+  if (u.pathname === '/products.json') return send(200, 'application/json', JSON.stringify({ products: [
+    { id: 21, title: 'Brass lamp inventnum', handle: 'l', body_html: 'Handmade brass lamp for the living room.', vendor: '', product_type: 'Lamp', tags: [], variants: [{ price: '1200.00', available: true }], images: [{ src: 'http://127.0.0.1:4101/img/a.jpg' }] },
+    { id: 22, title: 'Leather wallet', handle: 'w', body_html: 'Slim leather wallet with six card slots.', vendor: 'Hide', product_type: '', tags: [], variants: [{ price: '899.00', available: true }], images: [{ src: 'http://127.0.0.1:4101/img/b.jpg' }] },
+    { id: 23, title: 'Cotton shirt badphone', handle: 'b', body_html: 'Plain cotton shirt in regular fit.', vendor: '', product_type: 'Shirt', tags: [], variants: [{ price: '700.00', available: true }], images: [{ src: 'http://127.0.0.1:4101/img/c.jpg' }] },
+    { id: 24, title: 'Steel bottle mockfail', handle: 's', body_html: 'Insulated steel bottle, keeps drinks cold.', vendor: '', product_type: 'Bottle', tags: [], variants: [{ price: '450.00', available: true }], images: [{ src: 'http://127.0.0.1:4101/img/a.jpg' }] },
+  ] }));
+  if (u.pathname === '/meta.json') return send(200, 'application/json', JSON.stringify({ currency: 'INR' }));
+  return send(404, 'text/plain', 'no');
+});
+await new Promise((ok) => shopE.listen(4105, '127.0.0.1', ok));
+const URL_E = 'http://127.0.0.1:4105';
+r = await call('POST', '/api/sell/import/verify', S, { url: URL_E }); tagE = r.data.tag;
+r = await call('POST', '/api/sell/import/verify', S, { url: URL_E, check: true });
+r = await call('POST', '/api/sell/import/fetch', S, { url: URL_E });
+const pe = r.data; const ie = (t) => pe.items.find((x) => x.title === t);
+const PE = (t) => ({ id: ie(t).id, sel: true, title: ie(t).title, description: ie(t).description, price: ie(t).price, category: 'Home & Garden', quantity: 5 });
+const all4 = ['Brass lamp inventnum', 'Leather wallet', 'Cotton shirt badphone', 'Steel bottle mockfail'].map(PE);
+r = await call('POST', `/api/sell/import/${pe.jobId}/start`, S, { condition: 'New', shippingId: ship, items: all4, aiHost: { avatar: 'nobody', langs: ['en'] } }); check('unknown avatar is refused', r.status === 400);
+r = await call('POST', `/api/sell/import/${pe.jobId}/start`, S, { condition: 'New', shippingId: ship, items: all4, aiHost: { avatar: 'nova', langs: ['xx'] } }); check('no valid language is refused', r.status === 400);
+r = await call('POST', `/api/sell/import/${pe.jobId}/start`, S, { condition: 'New', shippingId: ship, items: all4, aiHost: { avatar: 'nova', langs: ['en', 'hi'] } });
+check('import with an AI host starts', r.status === 200 && r.data.ai === true, JSON.stringify(r.data).slice(0, 120));
+for (let i = 0; i < 60; i++) { jv = (await call('GET', `/api/sell/import/${pe.jobId}`, S)).data; if (jv.status === 'done') break; await wait(500); }
+check('all four listed', jv.status === 'done' && jv.ok === 4, JSON.stringify(jv.items.map((x) => [x.title, x.status, x.reason])));
+r = await call('GET', `/api/sell/import/${pe.jobId}/pitches`, B); check('buyers cannot read pitches', r.status === 403);
+r = await call('GET', `/api/sell/import/${pe.jobId}/pitches`, S2); check('another seller cannot read my pitches', r.status === 404);
+r = await call('GET', `/api/sell/import/${pe.jobId}/pitches`, S);
+const pit = r.data.items || []; const pt = (t) => pit.find((x) => x.title === t);
+check('every listed product has a host and a pitch, all switched off', pit.length === 4 && pit.every((x) => x.enabled === false && x.pitch.en && x.pitch.en.length >= 20 && x.avatar === 'nova'), JSON.stringify(pit.map((x) => [x.title, x.by, x.enabled])));
+check('a clean AI pitch is kept, in both languages', pt('Leather wallet').by === 'ai' && !!pt('Leather wallet').pitch.hi);
+check('an AI pitch with an invented number is replaced by a plain pitch from the facts', pt('Brass lamp inventnum').by === 'template' && !/99999/.test(JSON.stringify(pt('Brass lamp inventnum').pitch)) && /Rs 1200/.test(pt('Brass lamp inventnum').pitch.en), JSON.stringify(pt('Brass lamp inventnum').pitch));
+check('an AI pitch with a phone number is not used', pt('Cotton shirt badphone').by === 'template' && !/9876543210/.test(JSON.stringify(pt('Cotton shirt badphone').pitch)));
+check('when the AI fails, a plain pitch is still made', pt('Steel bottle mockfail').by === 'template' && /Rs 450/.test(pt('Steel bottle mockfail').pitch.en));
+r = await call('GET', `/api/auctions/${pt('Leather wallet').auctionId}/ai-host`, B); check('viewers see nothing until the seller switches a host on', r.status === 404);
+const edited = { en: 'Hi, this slim leather wallet has six card slots. Ask me anything!', hi: pt('Leather wallet').pitch.hi };
+r = await call('POST', `/api/sell/import/${pe.jobId}/pitches`, S, { items: [
+  { auctionId: pt('Leather wallet').auctionId, pitch: edited, enabled: true },
+  { auctionId: pt('Brass lamp inventnum').auctionId, enabled: true },
+  { auctionId: pt('Steel bottle mockfail').auctionId, pitch: { en: 'Call 9876543210 now for a bottle deal today.' }, enabled: true },
+  { auctionId: pt('Cotton shirt badphone').auctionId, enabled: false },
+  { auctionId: a1.data.auction?.id || 1, enabled: true },
+] });
+check('review saves the good ones and reports the bad ones', r.data.saved === 3 && r.data.failed.length === 2 && r.data.failed.some((f) => /not part/i.test(f.error)) && r.data.failed.some((f) => /phone|contact|number/i.test(f.error)), JSON.stringify(r.data));
+r = await call('GET', `/api/auctions/${pt('Leather wallet').auctionId}/ai-host`, B); check('a switched-on host is visible to viewers with the edited pitch', r.status === 200 && r.data.enabled === true && r.data.pitch.en === edited.en);
+r = await call('GET', `/api/auctions/${pt('Brass lamp inventnum').auctionId}/ai-host`, B); check('the second approved host is on', r.status === 200);
+r = await call('GET', `/api/auctions/${pt('Cotton shirt badphone').auctionId}/ai-host`, B); check('a host left off stays hidden', r.status === 404);
+r = await call('GET', `/api/auctions/${pt('Steel bottle mockfail').auctionId}/ai-host`, B); check('a rejected pitch does not go live', r.status === 404);
+shopE.close();
+
 for (const sv of [shopA, shopB, shopC, shopD]) sv.close();
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
 process.exit(failed ? 1 : 0);

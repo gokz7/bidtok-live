@@ -36,7 +36,7 @@ import { listProfiles, addProfile, saveListing, getListing, listListings, publis
 import { isAdminEmail, adminOnly, stats as adminStats, users as adminUsers, adminShows, adminListings, adminOrders, removeAuction, takedownShow, setSuspended, clearAll } from './admin.js';
 import * as cx from './console.js'
 import { priceCoach } from './pricecoach.js'
-import { startVerify, checkVerify, previewSite, startJob, jobView, latestJob, resumeJobs } from './importer.js'
+import { startVerify, checkVerify, previewSite, startJob, jobView, latestJob, resumeJobs, listPitches, applyPitches } from './importer.js'
 import { completeTheLook } from './pairs.js'
 import { scoreLot, scanUnscored, riskQueue, riskSummary, riskReview } from './risk.js'
 import * as askme from './askme.js'
@@ -701,7 +701,9 @@ app.post('/api/sell/price-coach', auth, rateLimit('pcoach', 15, 60_000, (r) => r
 app.post('/api/sell/import/verify', auth, rateLimit('imv', 20, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return req.body?.check ? checkVerify(req.user.id, req.body?.url) : startVerify(req.user.id, req.body?.url); }));
 app.post('/api/sell/import/fetch', auth, rateLimit('imf', 12, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return previewSite(req.user.id, req.body?.url); }));
 app.get('/api/sell/import/latest', auth, h(async (req) => { sellerOnly(req); return { job: await latestJob(req.user.id) }; }));
-app.post('/api/sell/import/:id/start', auth, rateLimit('ims', 10, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return startJob(req.user.id, toId(req.params.id), req.body || {}, importDeps); }));
+app.post('/api/sell/import/:id/start', auth, rateLimit('ims', 30, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return startJob(req.user.id, toId(req.params.id), req.body || {}, importDeps); }));
+app.get('/api/sell/import/:id/pitches', auth, h(async (req) => { sellerOnly(req); return listPitches(req.user.id, toId(req.params.id)); }));
+app.post('/api/sell/import/:id/pitches', auth, rateLimit('imp', 20, 600_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return applyPitches(req.user.id, toId(req.params.id), req.body?.items); }));
 app.get('/api/sell/import/:id', auth, h(async (req) => { sellerOnly(req); return jobView(req.user.id, toId(req.params.id)); }));
 app.post('/api/sell/ai-script', auth, rateLimit('aiscript', 10, 60_000, (r) => r.user.id), h(async (req) => { sellerOnly(req); return draftPitch(req.body?.facts, req.body?.langs); }));
 app.get('/api/sell/options', auth, h(async (req) => { sellerOnly(req); return { categories: CATEGORIES, conditions: CONDITIONS, tags: SUGGESTED_TAGS, profiles: await listProfiles(req.user.id) }; }));

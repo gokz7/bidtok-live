@@ -10,6 +10,9 @@ import { CATEGORIES, CONDITIONS } from './categories.js';
 import { saveListing, publishListing } from './sell.js';
 import { safeGet } from './safefetch.js';
 import { readSite, siteOrigin, hasVerifyTag, guessCategory, MAX_PRODUCTS } from './siteread.js';
+import { draftPitch } from './suggest.js';
+import { saveAiHost, getAiHost, AVATARS, LANGS } from './ai.js';
+import { scanChat } from './console.js';
 
 const json = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
 const clip = (s, n) => String(s ?? '').trim().slice(0, n);
@@ -94,6 +97,14 @@ export async function startJob(userId, jobId, b, deps) {
   if (!shippingId || !(await db.get('SELECT id FROM shipping_profiles WHERE id = ? AND user_id = ?', shippingId, userId))) throw new HttpError(400, 'Choose a shipping profile');
   const picks = Array.isArray(b.items) ? b.items : [];
   const manual = Array.isArray(b.manual) ? b.manual.slice(0, 50) : [];
+  let aiAvatar = null, aiLangs = null;
+  if (b.aiHost) {
+    aiAvatar = AVATARS.includes(b.aiHost.avatar) ? b.aiHost.avatar : null;
+    if (!aiAvatar) throw new HttpError(400, 'Pick an avatar');
+    const langs = [...new Set((Array.isArray(b.aiHost.langs) ? b.aiHost.langs : ['en']).filter((l) => LANGS[l]))].slice(0, 3);
+    if (!langs.length) throw new HttpError(400, 'Choose at least one language for the avatar');
+    aiLangs = langs.join(',');
+  }
   let selected = 0;
   await tx(async (t) => {
     for (const p of picks) {
@@ -112,7 +123,7 @@ export async function startJob(userId, jobId, b, deps) {
       selected++;
     }
     if (!selected) throw new HttpError(400, 'Tick at least one product');
-    await t.run("UPDATE import_jobs SET status = 'running', condition = ?, shipping_id = ?, updated_at = ? WHERE id = ?", condition, shippingId, Date.now(), jobId);
+    await t.run("UPDATE import_jobs SET status = 'running', condition = ?, shipping_id = ?, ai_avatar = ?, ai_langs = ?, updated_at = ? WHERE id = ?", condition, shippingId, aiAvatar, aiLangs, Date.now(), jobId);
   });
   runJob(jobId, deps).catch((e) => console.error('import job', jobId, e.message));
   return jobView(userId, jobId);
@@ -129,9 +140,9 @@ export async function runJob(jobId, deps) {
     for (;;) {
       const it = await db.get("SELECT * FROM import_items WHERE job_id = ? AND sel = 1 AND status = 'pending' ORDER BY id LIMIT 1", jobId);
       if (!it) break;
-      let status = 'ok', reason = null, auctionId = null;
-      try { auctionId = await doItem(job, it, deps); } catch (e) { status = 'fail'; reason = clip(e instanceof HttpError || e.expose ? e.message : 'Could not list this product', 120); if (!(e instanceof HttpError) && !e.expose) console.error('import item', it.id, e.message); }
-      await db.run('UPDATE import_items SET status = ?, reason = ?, auction_id = ? WHERE id = ?', status, reason, auctionId, it.id);
+      let status = 'ok', reason = null, auctionId = null, pitchBy = null;
+      try { ({ auctionId, pitchBy } = await doItem(job, it, deps)); } catch (e) { status = 'fail'; reason = clip(e instanceof HttpError || e.expose ? e.message : 'Could not list this product', 120); if (!(e instanceof HttpError) && !e.expose) console.error('import item', it.id, e.message); }
+      await db.run('UPDATE import_items SET status = ?, reason = ?, auction_id = ?, pitch_by = ? WHERE id = ?', status, reason, auctionId, pitchBy, it.id);
       await db.run('UPDATE import_jobs SET updated_at = ? WHERE id = ?', Date.now(), jobId);
     }
     await db.run("UPDATE import_jobs SET status = 'done', updated_at = ? WHERE id = ?", Date.now(), jobId);
@@ -172,7 +183,69 @@ async function doItem(job, it, deps) {
   if (!media.length) throw bad(d.manual ? 'Needs a photo' : 'Photo could not be copied');
   const l = await saveListing(job.user_id, null, { title, description, category, condition: job.condition, brand: d.brand || '', sku: d.sku || '', quantity, format: 'buy_now', price, shippingId: job.shipping_id, media }, deps.cleanUrl);
   const r = await publishListing(job.user_id, l.id);
-  return r.auctionId || null;
+  let pitchBy = null;
+  if (job.ai_avatar && r.auctionId) pitchBy = await prepareAiHost(job, r.auctionId, { title, description, price, category, brand: d.brand || '', condition: job.condition }).catch((e) => { console.error('import pitch', e.message); return null; });
+  return { auctionId: r.auctionId || null, pitchBy };
+}
+
+// ---------- the AI avatar host for an imported product ----------
+// The pitch is written from the product's own facts. Any number the AI writes must already be in those facts, otherwise
+// that language is dropped. When the AI is off, busy or fails, a plain pitch is built by code from the same facts.
+// The host is saved SWITCHED OFF: the seller reviews the pitches and switches them on.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export function pitchIsSafe(text, facts) {
+  const known = new Set(String(facts).replace(/,/g, '').match(/[0-9]+/g) || []);
+  const digits = String(text).replace(/,/g, '').match(/\p{Nd}+/gu) || [];
+  return digits.every((d) => /^[0-9]+$/.test(d) && known.has(d)); // native-script digits are refused, plain numbers must already be in the facts
+}
+export function templatePitch({ title, description, price }) {
+  const first = String(description || '').replace(/\s+/g, ' ').trim().match(/^[^.!?\n]{10,160}[.!?]?/)?.[0] || '';
+  const bits = [`Hello and welcome! This is ${title}.`, first && (/[.!?]$/.test(first) ? first : first + '.'), `It is priced at Rs ${price}.`, 'Ask me anything, or add it to your cart.'];
+  return bits.filter(Boolean).join(' ').slice(0, 700);
+}
+async function prepareAiHost(job, auctionId, f) {
+  const langs = String(job.ai_langs || 'en').split(',').filter(Boolean);
+  const facts = [`Product: ${f.title}`, `Category: ${f.category}`, f.condition && `Condition: ${f.condition}`, f.brand && `Brand: ${f.brand}`, `Price: Rs ${f.price}`, `Details: ${clip(f.description, 600)}`].filter(Boolean).join('\n');
+  let pitch = {}, by = 'template';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const r = await draftPitch(facts, langs).catch(() => ({ ok: false }));
+    if (r.ok) { for (const [l, t] of Object.entries(r.pitch)) if (pitchIsSafe(t, facts)) pitch[l] = t; break; }
+    if (r.reason === 'busy' && attempt === 0) await sleep(process.env.IMPORT_PITCH_WAIT_MS ? Number(process.env.IMPORT_PITCH_WAIT_MS) : 5000); else break;
+  }
+  if (Object.keys(pitch).length) by = 'ai';
+  else {
+    let t = templatePitch(f);
+    if ((await scanChat(t)).reasons.length) t = templatePitch({ ...f, description: '' });
+    pitch = { en: t };
+  }
+  await saveAiHost(job.user_id, auctionId, { avatar: job.ai_avatar, pitch, enabled: false });
+  return by;
+}
+
+// The seller reviews the pitches after listing and switches the hosts on.
+export async function listPitches(userId, jobId) {
+  const job = await db.get('SELECT id, ai_avatar FROM import_jobs WHERE id = ? AND user_id = ?', jobId, userId);
+  if (!job) throw new HttpError(404, 'Import not found');
+  const rows = await db.all("SELECT id, data, edits, auction_id, pitch_by FROM import_items WHERE job_id = ? AND sel = 1 AND status = 'ok' AND auction_id IS NOT NULL ORDER BY id", jobId);
+  const out = [];
+  for (const r of rows) {
+    const host = await getAiHost(r.auction_id, userId);
+    if (!host) continue;
+    const d = json(r.data, {}), e = json(r.edits, {});
+    out.push({ auctionId: r.auction_id, title: e.title || d.title, by: r.pitch_by || 'template', enabled: host.enabled, avatar: host.avatar, pitch: host.pitch, primary: host.primary });
+  }
+  return { avatar: job.ai_avatar, langs: LANGS, items: out };
+}
+export async function applyPitches(userId, jobId, items) {
+  const ok = new Map((await listPitches(userId, jobId)).items.map((i) => [i.auctionId, i]));
+  let saved = 0; const failed = [];
+  for (const it of (Array.isArray(items) ? items : []).slice(0, 400)) {
+    const cur = ok.get(Number(it.auctionId));
+    if (!cur) { failed.push({ auctionId: it.auctionId, error: 'Not part of this import' }); continue; }
+    const host = await getAiHost(cur.auctionId, userId);
+    try { await saveAiHost(userId, cur.auctionId, { avatar: host.avatar, pitch: it.pitch && typeof it.pitch === 'object' ? it.pitch : host.pitch, faq: host.faq, info: host.info, enabled: it.enabled !== false }); saved++; } catch (e) { failed.push({ auctionId: cur.auctionId, title: cur.title, error: e.message }); }
+  }
+  return { saved, failed };
 }
 
 // ---------- progress ----------
@@ -182,7 +255,7 @@ export async function jobView(userId, jobId) {
   const rows = await db.all('SELECT id, data, edits, status, reason, auction_id FROM import_items WHERE job_id = ? AND sel = 1 ORDER BY id', jobId);
   const items = rows.map((r) => { const d = json(r.data, {}), e = json(r.edits, {}); return { id: r.id, title: e.title || d.title, status: r.status, reason: r.reason, auctionId: r.auction_id }; });
   const n = (s) => items.filter((i) => i.status === s).length;
-  return { id: job.id, status: job.status, host: job.host, total: items.length, ok: n('ok'), failed: n('fail'), waiting: n('pending'), items };
+  return { id: job.id, status: job.status, host: job.host, ai: !!job.ai_avatar, total: items.length, ok: n('ok'), failed: n('fail'), waiting: n('pending'), items };
 }
 export async function latestJob(userId) {
   const j = await db.get("SELECT id FROM import_jobs WHERE user_id = ? AND status IN ('running','done') ORDER BY id DESC LIMIT 1", userId);

@@ -98,7 +98,7 @@ http.createServer((req, res) => {
     if (sys.startsWith('You write a short spoken sales pitch')) { // avatar script drafting
       const props = Object.keys(j.generationConfig?.responseSchema?.properties || {});
       const facts = (j.contents?.[0]?.parts?.find((x) => x.text)?.text || '');
-      const out = Object.fromEntries(props.map((l) => [l, facts.includes('badphone') ? 'Call 9876543210 now for a great deal on this item.' : facts.includes('shortone') && l === 'hi' ? 'Hi' : `Hello! (${l}) This is a lovely product. Ask me anything or add it to your cart.`]));
+      const out = Object.fromEntries(props.map((l) => [l, facts.includes('inventnum') ? 'Hello! Only 99999 rupees today for this lovely item. Ask me anything.' : facts.includes('badphone') ? 'Call 9876543210 now for a great deal on this item.' : facts.includes('shortone') && l === 'hi' ? 'Hi' : `Hello! (${l}) This is a lovely product. Ask me anything or add it to your cart.`]));
       if (facts.includes('mockfail')) { res.writeHead(500); res.end('oops'); return; }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] })); return;
