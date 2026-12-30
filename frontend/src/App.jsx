@@ -12,6 +12,7 @@ import Categories from './screens/Categories.jsx';
 import Account from './screens/Account.jsx';
 import { SellSheet, Onboarding } from './SellFlow.jsx';
 import ListingWizard from './screens/sell/ListingWizard.jsx';
+import ImportSite from './screens/sell/ImportSite.jsx';
 import ShowWizard from './screens/sell/ShowWizard.jsx';
 import Splash from './Splash.jsx';
 import LiveBar from './LiveBar.jsx';
@@ -131,6 +132,7 @@ function Shell({ user, setUser, onLogout, toast, msg, ready = true }) {
       {page?.name === 'saved' && <Saved onBack={back} onOpen={openRoom} toast={toast} />}
       {(page?.name === 'orders' || page?.name === 'sales') && <Orders key={page.name + (page.startTab || '')} user={user} startSales={page.name === 'sales'} startTab={page.startTab} onBack={back} onOpen={openRoom} onAddress={() => nav('address')} toast={toast} />}
       {page?.name === 'listing' && <ListingWizard key={page.id || 'new'} id={page.id} toast={toast} onClose={back} onDone={(l, avatarLot) => { back(); if (avatarLot) nav('post', { lot: avatarLot }); }} />}
+      {page?.name === 'import' && <ImportSite toast={toast} onBack={back} onDone={back} />}
       {page?.name === 'showwiz' && <ShowWizard key={page.id || 'new'} id={page.id} toast={toast} onDone={back} />}
       {page?.name === 'hub' && <SellerHub onBack={back} nav={nav} onOpen={openRoom} onStartShow={startShow} onOpenShow={openShow} toast={toast} startTab={page.tab} />}
       {page?.name === 'dashboard' && <Dashboard onBack={back} onOpen={openRoom} onSales={() => nav('sales')} toast={toast} />}

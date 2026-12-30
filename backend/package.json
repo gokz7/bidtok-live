@@ -30,7 +30,8 @@
     "test:aipost": "node test/aipost.mjs",
     "test:askme": "node test/askme.mjs",
     "test:suggest": "node test/suggest.mjs",
-    "test:genie": "node test/genie.mjs", "test:v41": "node test/v41.mjs"
+    "test:genie": "node test/genie.mjs", "test:v41": "node test/v41.mjs",
+    "test:v42": "node test/v42.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

@@ -4,7 +4,7 @@ import { HttpError, createAuction, MAX_STOCK } from './auctions.js';
 import { CATEGORIES, CONDITIONS, cleanGoodFor, goodForList } from './categories.js';
 import { vetTags } from './tags.js';
 
-const MAX_LISTINGS = 500, MAX_SHOWS = 100, MAX_ITEMS = 50, MAX_MEDIA = 10, MAX_PROFILES = 20;
+const MAX_LISTINGS = 1000, MAX_SHOWS = 100, MAX_ITEMS = 50, MAX_MEDIA = 10, MAX_PROFILES = 20;
 const TIME_LIMITS = [10, 15, 20, 30, 45, 60, 90, 120];
 const REPEAT = { none: 1, daily: 7, weekly: 4 }; // how many separate shows each choice creates
 const HAZMAT = ['none', 'battery', 'liquid', 'aerosol', 'other'];

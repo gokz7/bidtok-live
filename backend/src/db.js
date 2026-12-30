@@ -279,6 +279,40 @@ CREATE TABLE IF NOT EXISTS saved_searches (
   created_at BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_saved_searches_user ON saved_searches(user_id);
+CREATE TABLE IF NOT EXISTS import_sites (
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  host TEXT NOT NULL,
+  token TEXT NOT NULL,
+  verified_at BIGINT,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (user_id, host)
+);
+CREATE TABLE IF NOT EXISTS import_jobs (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  host TEXT NOT NULL,
+  platform TEXT,
+  currency TEXT,
+  status TEXT NOT NULL DEFAULT 'preview',
+  condition TEXT,
+  shipping_id INTEGER,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_import_jobs_user ON import_jobs(user_id, status);
+CREATE TABLE IF NOT EXISTS import_items (
+  id SERIAL PRIMARY KEY,
+  job_id INTEGER NOT NULL REFERENCES import_jobs(id),
+  item_key TEXT,
+  data TEXT NOT NULL,
+  edits TEXT,
+  sel INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending',
+  reason TEXT,
+  auction_id INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_import_items_job ON import_items(job_id);
+CREATE INDEX IF NOT EXISTS idx_import_items_key ON import_items(item_key);
 CREATE TABLE IF NOT EXISTS saved_search_hits (
   search_id INTEGER NOT NULL REFERENCES saved_searches(id) ON DELETE CASCADE,
   auction_id INTEGER NOT NULL,

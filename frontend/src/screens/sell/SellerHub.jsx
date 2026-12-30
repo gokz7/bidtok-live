@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Radio, Plus, CalendarPlus, Package, LayoutDashboard, Search, Trash2, Pencil, Ban, Bot } from 'lucide-react';
+import { Radio, Globe, Plus, CalendarPlus, Package, LayoutDashboard, Search, Trash2, Pencil, Ban, Bot } from 'lucide-react';
 import { api, mediaUrl } from '../../api.js';
 import { PageHead, Empty, Confirm, money } from '../../ui.jsx';
 import { Seg, isVideo, GoodFor } from './kit.jsx';
@@ -19,6 +19,7 @@ export default function SellerHub({ onBack, nav, onOpen, onStartShow, onOpenShow
         <button onClick={() => nav('sales')}><Package size={20} />Sales to ship</button>
         <button onClick={() => nav('dashboard')}><LayoutDashboard size={20} />Dashboard</button>
       </div>
+      <div style={{ padding: '0 16px 4px' }}><button className="btn btn-ghost btn-block" onClick={() => nav('import')}><Globe size={18} />Import products from my website</button></div>
       <div style={{ padding: '4px 16px 12px' }}><Seg value={tab} onChange={setTab} options={[['shows', 'My shows'], ['inventory', 'Inventory']]} /></div>
       {tab === 'shows' ? <Shows nav={nav} toast={toast} onStartShow={onStartShow} onOpenShow={onOpenShow} /> : <Inventory nav={nav} onOpen={onOpen} toast={toast} />}
     </div>
