@@ -156,6 +156,11 @@ r = await call('POST', '/api/sell/import/fetch', S, { url: URL_B });
 check('woocommerce shop is read, price from minor units, html decoded', r.status === 200 && r.data.platform === 'WooCommerce' && r.data.items.length === 2 && r.data.items[0].price === 2499 && r.data.items[0].title === 'Brass & copper pot' && r.data.items[0].description === 'Heavy brass pot for the kitchen.', JSON.stringify(r.data.items).slice(0, 260));
 check('woo: short description used, missing price is empty, out of stock flagged', r.data.items[1].description === 'Non slip yoga mat, 6mm thick.' && r.data.items[1].price === null && r.data.items[1].inStock === false);
 
+r = await call('POST', '/api/sell/import/fetch', S, { url: URL_B });
+const bigItems = Array.from({ length: 300 }, (_, i) => ({ id: 900000 + i, sel: true, title: 'T'.repeat(70), description: 'D'.repeat(1000), price: 100, category: 'Fashion', quantity: 1, keep: [0, 1, 2] }));
+r = await call('POST', `/api/sell/import/${r.data.jobId}/start`, S, { condition: 'New', shippingId: ship, items: bigItems });
+check('a request for 300 products with long descriptions is not refused as too large', r.status === 400 && /tick at least one/i.test(r.data.error || ''), r.status + ' ' + (r.data.error || ''));
+
 // ---------- JSON-LD site
 r = await call('POST', '/api/sell/import/verify', S, { url: URL_C }); tagC = r.data.tag;
 r = await call('POST', '/api/sell/import/verify', S, { url: URL_C, check: true });
@@ -221,6 +226,9 @@ r = await call('GET', `/api/auctions/${pt('Leather wallet').auctionId}/ai-host`,
 r = await call('GET', `/api/auctions/${pt('Brass lamp inventnum').auctionId}/ai-host`, B); check('the second approved host is on', r.status === 200);
 r = await call('GET', `/api/auctions/${pt('Cotton shirt badphone').auctionId}/ai-host`, B); check('a host left off stays hidden', r.status === 404);
 r = await call('GET', `/api/auctions/${pt('Steel bottle mockfail').auctionId}/ai-host`, B); check('a rejected pitch does not go live', r.status === 404);
+const bigPitches = Array.from({ length: 150 }, (_, i) => ({ auctionId: 800000 + i, pitch: { en: 'P'.repeat(1000), hi: 'Q'.repeat(1000) }, enabled: true }));
+r = await call('POST', `/api/sell/import/${pe.jobId}/pitches`, S, { items: bigPitches });
+check('saving 150 long pitches is not refused as too large', r.status === 200 && r.data.failed.length === 150, r.status + ' ' + JSON.stringify(r.data).slice(0, 100));
 shopE.close();
 
 for (const sv of [shopA, shopB, shopC, shopD]) sv.close();

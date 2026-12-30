@@ -111,7 +111,8 @@ app.post('/api/webhooks/razorpay', express.raw({ type: '*/*', limit: '200kb' }),
 
 const json50 = express.json({ limit: '50kb' });
 const jsonPhoto = express.json({ limit: '800kb' }); // only for the photo-suggestion route
-app.use((req, res, next) => (req.path === '/api/sell/suggest' || req.path === '/api/genie/photo' ? jsonPhoto(req, res, next) : json50(req, res, next)));
+const jsonImport = express.json({ limit: '400kb' }); // starting a website import sends up to 300 products
+app.use((req, res, next) => (req.path === '/api/sell/suggest' || req.path === '/api/genie/photo' ? jsonPhoto(req, res, next) : /^\/api\/sell\/import\/\d+\/(start|pitches)$/.test(req.path) ? jsonImport(req, res, next) : json50(req, res, next)));
 app.use('/api', rateLimit('api', 600, 60_000)); // generous per-IP ceiling for everything
 
 const server = http.createServer(app);

@@ -112,7 +112,9 @@ export async function startJob(userId, jobId, b, deps) {
       if (!row || !p.sel) continue;
       const d = json(row.data, {});
       const keep = Array.isArray(p.keep) ? [...new Set(p.keep.map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < (d.images || []).length))].slice(0, 3) : null;
-      const e = { title: clip(p.title, 80), description: clip(p.description, 1000), price: intIn(p.price), category: clip(p.category, 40), quantity: intIn(p.quantity), keep };
+      const e = { price: intIn(p.price), category: clip(p.category, 40), quantity: intIn(p.quantity), keep };
+      if (typeof p.title === 'string') e.title = clip(p.title, 80); // only sent when the seller changed it: the preview already holds the original
+      if (typeof p.description === 'string') e.description = clip(p.description, 1000);
       await t.run('UPDATE import_items SET edits = ?, sel = 1 WHERE id = ?', JSON.stringify(e), row.id);
       selected++;
     }

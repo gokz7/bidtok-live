@@ -95,7 +95,10 @@ export default function ImportSite({ onBack, onDone, toast }) {
     try {
       const body = {
         condition, shippingId: Number(shipping),
-        items: picked.filter((x) => !x.manual).map((x) => ({ id: x.id, sel: true, ...view(x), keep: x.keep })),
+        items: picked.filter((x) => !x.manual).map((x) => {
+          const v = view(x);
+          return { id: x.id, sel: true, price: v.price, category: v.category, quantity: v.quantity, keep: x.keep, ...(x.e.title !== undefined ? { title: v.title } : {}), ...(x.e.description !== undefined ? { description: v.description } : {}) };
+        }),
         manual: picked.filter((x) => x.manual).map((x) => ({ ...view(x), media: x.media })),
         ...(aiOn ? { aiHost: { avatar, langs } } : {}),
       };
@@ -111,7 +114,7 @@ export default function ImportSite({ onBack, onDone, toast }) {
   async function savePitches() {
     setBusy('pitch'); setPitMsg('');
     try {
-      const r = await api.post(`/api/sell/import/${job.id}/pitches`, { items: pit.map((x) => ({ auctionId: x.auctionId, pitch: x.pitch, enabled: x.enabled })) });
+      const r = await api.post(`/api/sell/import/${job.id}/pitches`, { items: pit.map((x) => ({ auctionId: x.auctionId, enabled: x.enabled, ...(x.touched ? { pitch: x.pitch } : {}) })) });
       if (r.failed.length) { setPitMsg(r.failed.map((f) => `${f.title || 'A product'}: ${f.error}`).join(' ')); toast(`${r.saved} saved. ${r.failed.length} need a fix.`); } else { toast(`${r.saved} AI host${r.saved === 1 ? '' : 's'} saved`); onDone(); }
     } catch (e) { setPitMsg(e.message); } finally { setBusy(''); }
   }
